@@ -2270,4 +2270,121 @@ HWTEST_F(SystemAbilityMgrProxyTest, MultiUserRemoteMissing001, TestSize.Level3)
 }
 #endif
 
+// === Error path supplement for core proxy methods ===
+class ProxyTestRemoteStub : public MockIroSendrequesteStub {
+public:
+    int32_t OnRemoteRequest(uint32_t code, MessageParcel& data, MessageParcel& reply, MessageOption&) override
+    {
+        lastCode_ = code;
+        if (requestResult_ != ERR_NONE) {
+            return requestResult_;
+        }
+        if (!writeReply_) {
+            return ERR_NONE;
+        }
+        return reply.WriteInt32(responseResult_) ? ERR_NONE : ERR_FLATTEN_OBJECT;
+    }
+    int32_t requestResult_ = ERR_NONE;
+    int32_t responseResult_ = ERR_OK;
+    uint32_t lastCode_ = 0;
+    bool writeReply_ = true;
+};
+
+/**
+ * @tc.name: UnloadSystemAbilityError001
+ * @tc.desc: SendRequest failure should propagate error code
+ */
+HWTEST_F(SystemAbilityMgrProxyTest, UnloadSystemAbilityError001, TestSize.Level3)
+{
+    sptr<ProxyTestRemoteStub> remote = new ProxyTestRemoteStub();
+    remote->requestResult_ = ERR_INVALID_OPERATION;
+    sptr<SystemAbilityManagerProxy> proxy = new SystemAbilityManagerProxy(remote);
+    EXPECT_EQ(proxy->UnloadSystemAbility(TEST_ID_VAILD), ERR_INVALID_OPERATION);
+}
+
+/**
+ * @tc.name: UnloadSystemAbilityError002
+ * @tc.desc: ReadInt32 failure (empty reply) should return ERR_FLATTEN_OBJECT
+ */
+HWTEST_F(SystemAbilityMgrProxyTest, UnloadSystemAbilityError002, TestSize.Level3)
+{
+    sptr<ProxyTestRemoteStub> remote = new ProxyTestRemoteStub();
+    remote->writeReply_ = false;
+    sptr<SystemAbilityManagerProxy> proxy = new SystemAbilityManagerProxy(remote);
+    EXPECT_EQ(proxy->UnloadSystemAbility(TEST_ID_VAILD), ERR_FLATTEN_OBJECT);
+}
+
+/**
+ * @tc.name: AddOnDemandSystemAbilityInfoError001
+ * @tc.desc: SendRequest failure should propagate error code
+ */
+HWTEST_F(SystemAbilityMgrProxyTest, AddOnDemandSystemAbilityInfoError001, TestSize.Level3)
+{
+    sptr<ProxyTestRemoteStub> remote = new ProxyTestRemoteStub();
+    remote->requestResult_ = ERR_DEAD_OBJECT;
+    sptr<SystemAbilityManagerProxy> proxy = new SystemAbilityManagerProxy(remote);
+    EXPECT_EQ(proxy->AddOndemandSystemAbilityInfo(TEST_ID_VAILD, u"test_profile"), ERR_DEAD_OBJECT);
+}
+
+/**
+ * @tc.name: AddOnDemandSystemAbilityInfoError002
+ * @tc.desc: ReadInt32 failure should return ERR_FLATTEN_OBJECT
+ */
+HWTEST_F(SystemAbilityMgrProxyTest, AddOnDemandSystemAbilityInfoError002, TestSize.Level3)
+{
+    sptr<ProxyTestRemoteStub> remote = new ProxyTestRemoteStub();
+    remote->writeReply_ = false;
+    sptr<SystemAbilityManagerProxy> proxy = new SystemAbilityManagerProxy(remote);
+    EXPECT_EQ(proxy->AddOndemandSystemAbilityInfo(TEST_ID_VAILD, u"test_profile"), ERR_FLATTEN_OBJECT);
+}
+
+/**
+ * @tc.name: RemoveSystemAbilityError001
+ * @tc.desc: SendRequest failure should propagate error code
+ */
+HWTEST_F(SystemAbilityMgrProxyTest, RemoveSystemAbilityError001, TestSize.Level3)
+{
+    sptr<ProxyTestRemoteStub> remote = new ProxyTestRemoteStub();
+    remote->requestResult_ = ERR_INVALID_OPERATION;
+    sptr<SystemAbilityManagerProxy> proxy = new SystemAbilityManagerProxy(remote);
+    EXPECT_EQ(proxy->RemoveSystemAbility(TEST_ID_VAILD), ERR_INVALID_OPERATION);
+}
+
+/**
+ * @tc.name: RemoveSystemAbilityError002
+ * @tc.desc: ReadInt32 failure should return ERR_FLATTEN_OBJECT
+ */
+HWTEST_F(SystemAbilityMgrProxyTest, RemoveSystemAbilityError002, TestSize.Level3)
+{
+    sptr<ProxyTestRemoteStub> remote = new ProxyTestRemoteStub();
+    remote->writeReply_ = false;
+    sptr<SystemAbilityManagerProxy> proxy = new SystemAbilityManagerProxy(remote);
+    EXPECT_EQ(proxy->RemoveSystemAbility(TEST_ID_VAILD), ERR_FLATTEN_OBJECT);
+}
+
+/**
+ * @tc.name: CancelUnloadSystemAbilityError001
+ * @tc.desc: SendRequest failure should propagate error code
+ */
+HWTEST_F(SystemAbilityMgrProxyTest, CancelUnloadSystemAbilityError001, TestSize.Level3)
+{
+    sptr<ProxyTestRemoteStub> remote = new ProxyTestRemoteStub();
+    remote->requestResult_ = ERR_INVALID_OPERATION;
+    sptr<SystemAbilityManagerProxy> proxy = new SystemAbilityManagerProxy(remote);
+    EXPECT_EQ(proxy->CancelUnloadSystemAbility(TEST_ID_VAILD), ERR_INVALID_OPERATION);
+}
+
+/**
+ * @tc.name: ListSystemAbilitiesError001
+ * @tc.desc: SendRequest failure should return empty vector
+ */
+HWTEST_F(SystemAbilityMgrProxyTest, ListSystemAbilitiesError001, TestSize.Level3)
+{
+    sptr<ProxyTestRemoteStub> remote = new ProxyTestRemoteStub();
+    remote->requestResult_ = ERR_INVALID_OPERATION;
+    sptr<SystemAbilityManagerProxy> proxy = new SystemAbilityManagerProxy(remote);
+    auto result = proxy->ListSystemAbilities(0);
+    EXPECT_TRUE(result.empty());
+}
+
 }
