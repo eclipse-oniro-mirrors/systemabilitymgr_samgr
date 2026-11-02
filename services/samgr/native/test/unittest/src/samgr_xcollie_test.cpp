@@ -15,7 +15,6 @@
 
 #include "samgr_xcollie_test.h"
 
-#define private public
 #include "samgr_xcollie.h"
 
 #include <functional>

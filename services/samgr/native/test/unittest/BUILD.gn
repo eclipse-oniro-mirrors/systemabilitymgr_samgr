@@ -1496,8 +1496,12 @@ ohos_unittest("SamgrXCollieTest") {
     "${samgr_dir}/test/resource:coverage_flags",
   ]
 
+  cflags = [
+    "-Dprivate=public",
+  ]
+
   if (target_cpu == "arm") {
-    cflags = [ "-DBINDER_IPC_32BIT" ]
+    cflags += [ "-DBINDER_IPC_32BIT" ]
   }
 
   external_deps = [
