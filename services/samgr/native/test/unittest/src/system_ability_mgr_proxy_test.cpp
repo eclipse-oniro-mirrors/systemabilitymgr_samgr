@@ -2323,7 +2323,7 @@ HWTEST_F(SystemAbilityMgrProxyTest, AddOnDemandSystemAbilityInfoError001, TestSi
     sptr<ProxyTestRemoteStub> remote = new ProxyTestRemoteStub();
     remote->requestResult_ = ERR_DEAD_OBJECT;
     sptr<SystemAbilityManagerProxy> proxy = new SystemAbilityManagerProxy(remote);
-    EXPECT_EQ(proxy->AddOndemandSystemAbilityInfo(TEST_ID_VAILD, u"test_profile"), ERR_DEAD_OBJECT);
+    EXPECT_EQ(proxy->AddOnDemandSystemAbilityInfo(TEST_ID_VAILD, u"test_profile"), ERR_DEAD_OBJECT);
 }
 
 /**
@@ -2335,7 +2335,7 @@ HWTEST_F(SystemAbilityMgrProxyTest, AddOnDemandSystemAbilityInfoError002, TestSi
     sptr<ProxyTestRemoteStub> remote = new ProxyTestRemoteStub();
     remote->writeReply_ = false;
     sptr<SystemAbilityManagerProxy> proxy = new SystemAbilityManagerProxy(remote);
-    EXPECT_EQ(proxy->AddOndemandSystemAbilityInfo(TEST_ID_VAILD, u"test_profile"), ERR_FLATTEN_OBJECT);
+    EXPECT_EQ(proxy->AddOnDemandSystemAbilityInfo(TEST_ID_VAILD, u"test_profile"), ERR_FLATTEN_OBJECT);
 }
 
 /**
