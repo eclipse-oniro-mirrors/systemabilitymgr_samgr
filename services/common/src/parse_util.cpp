@@ -729,7 +729,7 @@ bool ParseUtil::CheckLogicRelationship(const std::string& state, const std::stri
     }
     int32_t stateInt;
     int32_t profileInt;
-    if (!StrToInt(profile.substr(valueStartPosition, profile.length() - 1), profileInt)) {
+    if (!StrToInt(profile.substr(valueStartPosition), profileInt)) {
         return false;
     }
     if (!StrToInt(state, stateInt)) {
