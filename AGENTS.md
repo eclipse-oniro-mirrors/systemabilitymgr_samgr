@@ -60,6 +60,7 @@ etc/                       # samgr.para, samgr_standard.cfg
 | SA、LSA、按需事件、状态和缓存等术语 | [术语表](docs/knowledge/glossary.md) |
 | 注册记录、加载回调、调度上下文、用户manager等实体及生命周期 | [业务实体知识](docs/knowledge/samgr-Entity.md) |
 | 注册查询、加载卸载、死亡清理、事件、多用户、跨设备和缓存机制 | [技术机制知识](docs/knowledge/samgr-Technology.md) |
+| 对外API面盘点、API契约、场景用法与变更边界 | [API知识库](docs/api-knowledge/README.md) |
 
 按任务选择文档：先明确业务和术语，再查相关实体与机制，最后沿文中的源码路径深入；修改实现前核对编码约束。上述知识用于导航，具体行为仍需结合当前源码和实际配置确认。
 
