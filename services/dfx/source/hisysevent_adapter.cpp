@@ -42,7 +42,6 @@ constexpr const char* SA_CRASH = "SA_CRASH";
 constexpr const char* ONDEMAND_SA_UNLOAD = "ONDEMAND_SA_UNLOAD";
 constexpr const char* SA_ABNORMALLY_FROZEN = "SA_ABNORMALLY_FROZEN";
 constexpr const char* SA_UNLOAD_FAIL = "SA_UNLOAD_FAIL";
-constexpr const char* SA_LOAD_DURATION = "SA_LOAD_DURATION";
 constexpr const char* SA_UNLOAD_DURATION = "SA_UNLOAD_DURATION";
 constexpr const char* SA_MAIN_EXIT = "SA_MAIN_EXIT";
 constexpr const char* PROCESS_START_FAIL = "PROCESS_START_FAIL";
@@ -63,7 +62,6 @@ constexpr const char* DURATION = "DURATION";
 constexpr const char* KEY_STAGE = "KEY_STAGE";
 constexpr int32_t CONTAINER_SA_MIN = 0x00010500; //66816
 constexpr int32_t CONTAINER_SA_MAX = 0x0001055f; //66911
-constexpr int64_t SA_LOAD_DURATION_THRESHOLD_MS = 200;
 constexpr int64_t SA_UNLOAD_DURATION_THRESHOLD_MS = 100;
 constexpr int64_t PROCESS_DURATION_THRESHOLD_MS = 500;
 }
@@ -142,10 +140,10 @@ void ReportSaMainExit(const std::string& reason)
 
 void ReportSaLoadDuration(int32_t saId, int32_t keyStage, int64_t duration)
 {
-    if (duration < SA_LOAD_DURATION_THRESHOLD_MS) {
-        return;
-    }
-    ReportSaDuration(SA_LOAD_DURATION, saId, keyStage, duration);
+    // SA_LOAD_DURATION event are disabled due to hisysevent volume limits on commercial devices builds
+    (void)saId;
+    (void)keyStage;
+    (void)duration;
 }
 
 void ReportSaUnLoadDuration(int32_t saId, int32_t keyStage, int64_t duration)
