@@ -1583,3 +1583,84 @@ group("unittest") {
     deps += [ "//foundation/systemabilitymgr/samgr/interfaces/innerkits/rust/examples:samgr_rust_basic" ]
   }
 }
+
+ohos_unittest("HisyseventAdapterTest") {
+  sanitize = {
+    cfi = true
+    cfi_cross_dso = true
+    debug = false
+    cfi_no_nvcall = true
+    blocklist = "../../../../../cfi_blocklist.txt"
+  }
+  module_out_path = module_output_path
+
+  include_dirs = [
+    "${samgr_services_dir}/test/unittest/mock",
+  ]
+
+  sources = [
+    "//foundation/systemabilitymgr/samgr/services/dfx/source/hisysevent_adapter.cpp",
+    "${samgr_services_dir}/test/unittest/src/hisysevent_adapter_test.cpp",
+  ]
+
+  configs = [
+    ":sam_test_config",
+    "${samgr_dir}/services/samgr/native:sam_config",
+    "${samgr_dir}/test/resource:coverage_flags",
+  ]
+
+  if (target_cpu == "arm") {
+    cflags = [ "-DBINDER_IPC_32BIT" ]
+  }
+
+  external_deps = [
+    "c_utils:utils",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+  ]
+}
+
+ohos_unittest("SamgrXCollieTest") {
+  sanitize = {
+    cfi = true
+    cfi_cross_dso = true
+    debug = false
+    cfi_no_nvcall = true
+    blocklist = "../../../../../cfi_blocklist.txt"
+  }
+  module_out_path = module_output_path
+
+  include_dirs = [
+    "//foundation/systemabilitymgr/samgr/interfaces/innerkits/common/include",
+  ]
+
+  sources = [
+    "//foundation/systemabilitymgr/samgr/services/dfx/source/samgr_xcollie.cpp",
+    "${samgr_services_dir}/test/unittest/src/samgr_xcollie_test.cpp",
+  ]
+
+  configs = [
+    ":sam_test_config",
+    "${samgr_dir}/services/samgr/native:sam_config",
+    "${samgr_dir}/test/resource:coverage_flags",
+  ]
+
+  cflags = [
+    "-Dprivate=public",
+  ]
+
+  if (target_cpu == "arm") {
+    cflags += [ "-DBINDER_IPC_32BIT" ]
+  }
+
+  external_deps = [
+    "c_utils:utils",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+  ]
+  defines = []
+  if (hicollie_able) {
+    external_deps += [ "hicollie:libhicollie" ]
+    defines += [ "HICOLLIE_ENABLE" ]
+  }
+}
