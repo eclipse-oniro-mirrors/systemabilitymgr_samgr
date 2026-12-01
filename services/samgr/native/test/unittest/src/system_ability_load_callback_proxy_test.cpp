@@ -209,3 +209,4 @@ HWTEST_F(SystemAbilityLoadCallbackProxyTest, SystemAbilityLoadCallbackProxyTest0
     proxy->OnLoadSACompleteForRemote(TEST_DEVICE_ID, TEST_SAID_INVALID, remoteObject);
     EXPECT_EQ(remote->flag_, false);
 }
+} // namespace OHOS
