@@ -371,6 +371,8 @@ ohos_unittest("BaseSystemAbilityMgrTest") {
     "${samgr_services_dir}/source/system_ability_status_change_proxy.cpp",
     "${samgr_services_dir}/source/system_process_status_change_proxy.cpp",
     "${samgr_services_dir}/test/unittest/src/base_system_ability_mgr_test.cpp",
+    "${samgr_services_dir}/test/unittest/src/ability_death_recipient_test.cpp",
+    "${samgr_services_dir}/test/unittest/src/rpc_callback_imp_test.cpp",
     "${samgr_services_dir}/test/unittest/src/itest_transaction_service.cpp",
     "${samgr_services_dir}/test/unittest/src/mock_accesstoken_kit.cpp",
     "${samgr_services_dir}/test/unittest/src/mock_permission.cpp",
@@ -1410,6 +1412,172 @@ ohos_rust_unittest("rust_samgr_test_client") {
   part_name = "samgr"
 }
 
+ohos_unittest("SystemAbilityLoadCallbackProxyTest") {
+  module_out_path = module_output_path
+  sources = [
+    "${samgr_services_dir}/test/unittest/src/mock_iro_sendrequest.cpp",
+    "${samgr_services_dir}/test/unittest/src/system_ability_load_callback_proxy_test.cpp",
+    "${samgr_services_dir}/source/system_ability_load_callback_proxy.cpp",
+  ]
+  configs = [
+    ":sam_test_config",
+    "${samgr_dir}/services/samgr/native:sam_config",
+    "${samgr_dir}/test/resource:coverage_flags",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+    "ipc:ipc_single",
+  ]
+}
+
+ohos_unittest("SystemProcessStatusChangeProxyTest") {
+  module_out_path = module_output_path
+  sources = [
+    "${samgr_services_dir}/test/unittest/src/mock_iro_sendrequest.cpp",
+    "${samgr_services_dir}/test/unittest/src/system_process_status_change_proxy_test.cpp",
+    "${samgr_services_dir}/source/system_process_status_change_proxy.cpp",
+  ]
+  configs = [
+    ":sam_test_config",
+    "${samgr_dir}/services/samgr/native:sam_config",
+    "${samgr_dir}/test/resource:coverage_flags",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+    "ipc:ipc_single",
+  ]
+}
+
+ohos_unittest("SystemAbilityStatusChangeProxyTest") {
+  module_out_path = module_output_path
+  sources = [
+    "${samgr_services_dir}/test/unittest/src/mock_iro_sendrequest.cpp",
+    "${samgr_services_dir}/test/unittest/src/system_ability_status_change_proxy_test.cpp",
+    "${samgr_services_dir}/source/system_ability_status_change_proxy.cpp",
+  ]
+  configs = [
+    ":sam_test_config",
+    "${samgr_dir}/services/samgr/native:sam_config",
+    "${samgr_dir}/test/resource:coverage_flags",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+    "ipc:ipc_single",
+  ]
+}
+
+ohos_unittest("SystemAbilityLoadCallbackStubTest") {
+  module_out_path = module_output_path
+  cflags = [
+    "-Dprotected=public",
+  ]
+  sources = [
+    "${samgr_services_dir}/test/unittest/src/system_ability_load_callback_stub_test.cpp",
+    "//foundation/systemabilitymgr/samgr/frameworks/native/source/system_ability_load_callback_stub.cpp",
+  ]
+  configs = [
+    ":sam_test_config",
+    "${samgr_dir}/services/samgr/native:sam_config",
+    "${samgr_dir}/test/resource:coverage_flags",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+    "ipc:ipc_single",
+  ]
+}
+
+ohos_unittest("SystemProcessStatusChangeStubTest") {
+  module_out_path = module_output_path
+  cflags = [
+    "-Dprotected=public",
+  ]
+  sources = [
+    "${samgr_services_dir}/test/unittest/src/system_process_status_change_stub_test.cpp",
+    "//foundation/systemabilitymgr/samgr/frameworks/native/source/system_process_status_change_stub.cpp",
+  ]
+  configs = [
+    ":sam_test_config",
+    "${samgr_dir}/services/samgr/native:sam_config",
+    "${samgr_dir}/test/resource:coverage_flags",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+    "ipc:ipc_single",
+  ]
+}
+
+ohos_unittest("SystemAbilityStatusChangeStubTest") {
+  module_out_path = module_output_path
+  cflags = [
+    "-Dprotected=public",
+  ]
+  sources = [
+    "${samgr_services_dir}/test/unittest/src/system_ability_status_change_stub_test.cpp",
+    "//foundation/systemabilitymgr/samgr/frameworks/native/source/system_ability_status_change_stub.cpp",
+  ]
+  configs = [
+    ":sam_test_config",
+    "${samgr_dir}/services/samgr/native:sam_config",
+    "${samgr_dir}/test/resource:coverage_flags",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+    "ipc:ipc_single",
+  ]
+}
+
+ohos_unittest("SamgrTimeHandlerTest") {
+  module_out_path = module_output_path
+  sources = [
+    "${samgr_services_dir}/test/unittest/src/samgr_time_handler_test.cpp",
+    "${samgr_services_dir}/source/samgr_time_handler.cpp",
+  ]
+  configs = [
+    ":sam_test_config",
+    "${samgr_dir}/services/samgr/native:sam_config",
+    "${samgr_dir}/test/resource:coverage_flags",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+  ]
+}
+
+ohos_unittest("ServiceRegistryTest") {
+  module_out_path = module_output_path
+  sources = [
+    "${samgr_services_dir}/test/unittest/src/service_registry_test.cpp",
+    "//foundation/systemabilitymgr/samgr/services/samgr/native/source/service_registry.cpp",
+  ]
+  configs = [
+    ":sam_test_config",
+    "${samgr_dir}/services/samgr/native:sam_config",
+    "${samgr_dir}/test/resource:coverage_flags",
+  ]
+  deps = [
+    ":samgr_proxy_tdd",
+  ]
+  external_deps = [
+    "c_utils:utils",
+    "googletest:gtest_main",
+    "hilog:libhilog",
+    "ipc:ipc_single",
+  ]
+}
+
 ohos_unittest("ToolsTest") {
   module_out_path = module_output_path
   sources = [
@@ -1569,6 +1737,14 @@ group("unittest") {
     ":SystemAbilityMgrStubTest",
     ":SystemAbilityMgrTest",
     ":SystemAbilityStateSchedulerTest",
+    ":SystemAbilityLoadCallbackProxyTest",
+    ":SystemProcessStatusChangeProxyTest",
+    ":SystemAbilityStatusChangeProxyTest",
+    ":SystemAbilityLoadCallbackStubTest",
+    ":SystemProcessStatusChangeStubTest",
+    ":SystemAbilityStatusChangeStubTest",
+    ":SamgrTimeHandlerTest",
+    ":ServiceRegistryTest",
     ":TestTool",
     ":manual_ondemand",
     ":ondemand",
