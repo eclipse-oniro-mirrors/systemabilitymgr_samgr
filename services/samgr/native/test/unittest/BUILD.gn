@@ -1773,11 +1773,15 @@ ohos_unittest("HisyseventAdapterTest") {
   include_dirs = [
     "${samgr_services_dir}/test/unittest/mock",
   ]
-
+  defines = []
   sources = [
     "//foundation/systemabilitymgr/samgr/services/dfx/source/hisysevent_adapter.cpp",
     "${samgr_services_dir}/test/unittest/src/hisysevent_adapter_test.cpp",
   ]
+
+  if (samgr_support_multi_instance) {
+    defines += [ "SUPPORT_MULTI_INSTANCE" ]
+  }
 
   configs = [
     ":sam_test_config",
