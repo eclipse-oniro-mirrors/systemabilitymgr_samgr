@@ -122,6 +122,11 @@ int32_t CommonEventCollect::OnStart()
 
 int32_t CommonEventCollect::OnStop()
 {
+    if (commonEventSubscriber_ != nullptr) {
+        EventFwk::CommonEventManager::UnSubscribeCommonEvent(commonEventSubscriber_);
+        commonEventSubscriber_->Reset();
+        commonEventSubscriber_ = nullptr;
+    }
     CleanFfrt();
     if (workHandler_ != nullptr) {
         workHandler_ = nullptr;
@@ -717,6 +722,11 @@ bool CommonHandler::SendEvent(uint32_t eventId, int64_t extraDataId, uint64_t de
 CommonEventSubscriber::CommonEventSubscriber(const EventFwk::CommonEventSubscribeInfo& subscribeInfo,
     const sptr<CommonEventCollect>& collect)
     :EventFwk::CommonEventSubscriber(subscribeInfo), collect_(collect) {}
+
+void CommonEventSubscriber::Reset()
+{
+    collect_ = nullptr;
+}
 
 void CommonEventSubscriber::OnReceiveEvent(const EventFwk::CommonEventData& data)
 {
