@@ -1144,4 +1144,64 @@ HWTEST_F(CommonEventCollectTest, MultiUserEmptyEventLifecycle001, TestSize.Level
     EXPECT_EQ(collect->OnStop(), ERR_OK);
 }
 #endif
+
+/**
+ * @tc.name: OnStopWithSubscriber001
+ * @tc.desc: test OnStop unsubscribes and resets commonEventSubscriber_
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, OnStopWithSubscriber001, TestSize.Level3)
+{
+    DTEST_LOG << " OnStopWithSubscriber001 BEGIN" << std::endl;
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    commonEventCollect->workHandler_ = std::make_shared<CommonHandler>(commonEventCollect);
+    EventFwk::MatchingSkills skill = EventFwk::MatchingSkills();
+    EventFwk::CommonEventSubscribeInfo info(skill);
+    std::shared_ptr<CommonEventSubscriber> subscriber
+        = std::make_shared<CommonEventSubscriber>(info, commonEventCollect);
+    ASSERT_NE(subscriber, nullptr);
+    commonEventCollect->commonEventSubscriber_ = subscriber;
+
+    int32_t ret = commonEventCollect->OnStop();
+    EXPECT_EQ(ERR_OK, ret);
+    EXPECT_EQ(commonEventCollect->commonEventSubscriber_, nullptr);
+    DTEST_LOG << " OnStopWithSubscriber001 END" << std::endl;
+}
+
+/**
+ * @tc.name: SubscriberReset001
+ * @tc.desc: test CommonEventSubscriber::Reset clears collect_
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, SubscriberReset001, TestSize.Level3)
+{
+    DTEST_LOG << " SubscriberReset001 BEGIN" << std::endl;
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    EventFwk::MatchingSkills skill = EventFwk::MatchingSkills();
+    EventFwk::CommonEventSubscribeInfo info(skill);
+    std::shared_ptr<CommonEventSubscriber> subscriber
+        = std::make_shared<CommonEventSubscriber>(info, commonEventCollect);
+    ASSERT_NE(subscriber, nullptr);
+
+    subscriber->Reset();
+    DTEST_LOG << " SubscriberReset001 END" << std::endl;
+}
+
+/**
+ * @tc.name: OnStopNullSubscriber001
+ * @tc.desc: test OnStop with commonEventSubscriber_ already null
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, OnStopNullSubscriber001, TestSize.Level3)
+{
+    DTEST_LOG << " OnStopNullSubscriber001 BEGIN" << std::endl;
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    commonEventCollect->workHandler_ = std::make_shared<CommonHandler>(commonEventCollect);
+    commonEventCollect->commonEventSubscriber_ = nullptr;
+
+    int32_t ret = commonEventCollect->OnStop();
+    EXPECT_EQ(ERR_OK, ret);
+    EXPECT_EQ(commonEventCollect->commonEventSubscriber_, nullptr);
+    DTEST_LOG << " OnStopNullSubscriber001 END" << std::endl;
+}
 } // namespace OHOS

@@ -26,6 +26,7 @@
 
 namespace OHOS {
 class CommonHandler;
+class CommonEventSubscriber;
 class CommonEventCollect : public ICollectPlugin {
 public:
     explicit CommonEventCollect(const sptr<IReport>& report,
@@ -78,7 +79,7 @@ private:
     std::set<std::string> commonEventNames_;
     std::shared_ptr<CommonHandler> workHandler_;
     std::shared_ptr<CommonHandler> unsubHandler_;
-    std::shared_ptr<EventFwk::CommonEventSubscriber> commonEventSubscriber_ = nullptr;
+    std::shared_ptr<CommonEventSubscriber> commonEventSubscriber_ = nullptr;
     samgr::mutex commonEventStateLock_;
     std::set<std::string> commonEventWhitelist;
     std::map<std::string, std::map<std::string, std::string>> commonEventConditionExtraData_;
@@ -131,6 +132,7 @@ public:
         const sptr<CommonEventCollect>& collect);
     ~CommonEventSubscriber() override = default;
     void OnReceiveEvent(const EventFwk::CommonEventData& data) override;
+    void Reset();
 private:
     wptr<CommonEventCollect> collect_;
 };
