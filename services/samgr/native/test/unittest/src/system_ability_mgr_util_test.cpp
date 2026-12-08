@@ -864,7 +864,11 @@ HWTEST_F(SamgrUtilTest, RaiseSaPrior001, TestSize.Level3)
     EXPECT_EQ(SamgrUtil::RaiseSaPrior(-1), -1);
     int32_t pid = getpid();
     int32_t ret = SamgrUtil::RaiseSaPrior(pid);
-    EXPECT_NE(ret, 0);
+    if (access("/dev/sched_state_report", R_OK | W_OK) != 0) {
+        EXPECT_EQ(ret, -1);
+    } else {
+        EXPECT_EQ(ret, 0);
+    }
 }
 
 /**
@@ -878,7 +882,11 @@ HWTEST_F(SamgrUtilTest, RestoreSaPrior001, TestSize.Level3)
     EXPECT_EQ(SamgrUtil::RestoreSaPrior(-1), -1);
     int32_t pid = getpid();
     int32_t ret = SamgrUtil::RestoreSaPrior(pid);
-    EXPECT_NE(ret, 0);
+    if (access("/dev/sched_state_report", R_OK | W_OK) != 0) {
+        EXPECT_EQ(ret, -1);
+    } else {
+        EXPECT_EQ(ret, 0);
+    }
 }
 
 }

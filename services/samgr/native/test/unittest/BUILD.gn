@@ -1723,43 +1723,6 @@ ohos_unittest("DeviceTimedCollectToolTest") {
   }
 }
 
-group("unittest") {
-  testonly = true
-  deps = [
-    ":LocalAbilityManagerProxyTest",
-    ":FFRTHandlerTest",
-    ":MockSystemAbilityManagerTest",
-    ":BaseSystemAbilityMgrTest",
-    ":SystemAbilityMgrCollectTest",
-    ":SystemAbilityMgrDeviceNetworkingTest",
-    ":SystemAbilityMgrDumperTest",
-    ":SystemAbilityMgrProxyTest",
-    ":SystemAbilityMgrStubTest",
-    ":SystemAbilityMgrTest",
-    ":SystemAbilityStateSchedulerTest",
-    ":SystemAbilityLoadCallbackProxyTest",
-    ":SystemProcessStatusChangeProxyTest",
-    ":SystemAbilityStatusChangeProxyTest",
-    ":SystemAbilityLoadCallbackStubTest",
-    ":SystemProcessStatusChangeStubTest",
-    ":SystemAbilityStatusChangeStubTest",
-    ":SamgrTimeHandlerTest",
-    ":ServiceRegistryTest",
-    ":TestTool",
-    ":manual_ondemand",
-    ":ondemand",
-    ":ToolsTest",
-    ":ICollectPluginTest",
-    ":DynamicCacheTest",
-    ":DeviceTimedCollectToolTest",
-
-    #":rust_samgr_test_client",
-  ]
-  if (is_standard_system && samgr_support_multi_instance) {
-    deps += [ "//foundation/systemabilitymgr/samgr/interfaces/innerkits/rust/examples:samgr_rust_basic" ]
-  }
-}
-
 ohos_unittest("HisyseventAdapterTest") {
   sanitize = {
     cfi = true
@@ -1842,5 +1805,43 @@ ohos_unittest("SamgrXCollieTest") {
   if (hicollie_able) {
     external_deps += [ "hicollie:libhicollie" ]
     defines += [ "HICOLLIE_ENABLE" ]
+  }
+}
+
+group("unittest") {
+  testonly = true
+  deps = [
+    ":LocalAbilityManagerProxyTest",
+    ":FFRTHandlerTest",
+    ":MockSystemAbilityManagerTest",
+    ":BaseSystemAbilityMgrTest",
+    ":SystemAbilityMgrCollectTest",
+    ":SystemAbilityMgrDeviceNetworkingTest",
+    ":SystemAbilityMgrDumperTest",
+    ":SystemAbilityMgrProxyTest",
+    ":SystemAbilityMgrStubTest",
+    ":SystemAbilityMgrTest",
+    ":SystemAbilityStateSchedulerTest",
+    ":SystemAbilityLoadCallbackProxyTest",
+    ":SystemProcessStatusChangeProxyTest",
+    ":SystemAbilityStatusChangeProxyTest",
+    ":SystemAbilityLoadCallbackStubTest",
+    ":SystemProcessStatusChangeStubTest",
+    ":SystemAbilityStatusChangeStubTest",
+    ":SamgrTimeHandlerTest",
+    ":ServiceRegistryTest",
+    ":TestTool",
+    ":manual_ondemand",
+    ":ondemand",
+    ":ToolsTest",
+    ":ICollectPluginTest",
+    ":DynamicCacheTest",
+    ":DeviceTimedCollectToolTest",
+    ":HisyseventAdapterTest",
+    ":SamgrXCollieTest",
+    #":rust_samgr_test_client",
+  ]
+  if (is_standard_system && samgr_support_multi_instance) {
+    deps += [ "//foundation/systemabilitymgr/samgr/interfaces/innerkits/rust/examples:samgr_rust_basic" ]
   }
 }
