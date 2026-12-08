@@ -350,4 +350,92 @@ HWTEST_F(HisyseventAdapterTest, ReportSaAbnormallyFrozen001, TestSize.Level3)
     ReportSaAbnormallyFrozen(TEST_SAID, "test_process", "frozen_reason");
     EXPECT_EQ(g_hisyseventCallCount, 1);
 }
+
+/**
+ * @tc.name: AppendUserId001
+ * @tc.desc: invalid or base user id should keep origin string unchanged
+ * @tc.type: FUNC
+ */
+HWTEST_F(HisyseventAdapterTest, AppendUserId001, TestSize.Level3)
+{
+    EXPECT_EQ(AppendUserId("origin", -1), "origin");
+    EXPECT_EQ(AppendUserId("origin", 0), "origin");
+}
+
+/**
+ * @tc.name: AppendUserId002
+ * @tc.desc: multi-instance user id appends suffix only when multi-instance enabled
+ * @tc.type: FUNC
+ */
+HWTEST_F(HisyseventAdapterTest, AppendUserId002, TestSize.Level3)
+{
+#ifdef SUPPORT_MULTI_INSTANCE
+    EXPECT_EQ(AppendUserId("origin", 100), "origin_userId#100");
+#else
+    EXPECT_EQ(AppendUserId("origin", 100), "origin");
+#endif
+}
+
+/**
+ * @tc.name: AppendUserId003
+ * @tc.desc: empty origin string should be handled correctly
+ * @tc.type: FUNC
+ */
+HWTEST_F(HisyseventAdapterTest, AppendUserId003, TestSize.Level3)
+{
+#ifdef SUPPORT_MULTI_INSTANCE
+    EXPECT_EQ(AppendUserId("", 100), "_userId#100");
+    EXPECT_EQ(AppendUserId("", 1), "_userId#1");
+#else
+    EXPECT_EQ(AppendUserId("", 100), "");
+#endif
+}
+
+/**
+ * @tc.name: ReportSaUnLoadFailWithUserId001
+ * @tc.desc: verify ReportSaUnLoadFail with explicit user id still reports
+ * @tc.type: FUNC
+ */
+HWTEST_F(HisyseventAdapterTest, ReportSaUnLoadFailWithUserId001, TestSize.Level3)
+{
+    ReportSaUnLoadFail(TEST_SAID, 1, 1000, "unload_fail_reason", 100);
+    EXPECT_EQ(g_hisyseventCallCount, 1);
+}
+
+/**
+ * @tc.name: ReportSamgrSaLoadFailWithUserId001
+ * @tc.desc: verify ReportSamgrSaLoadFail with explicit user id still reports
+ * @tc.type: FUNC
+ */
+HWTEST_F(HisyseventAdapterTest, ReportSamgrSaLoadFailWithUserId001, TestSize.Level3)
+{
+    ReportSamgrSaLoadFail(TEST_SAID, 1, 1000, "load_fail_reason", 100);
+    EXPECT_EQ(g_hisyseventCallCount, 1);
+}
+
+/**
+ * @tc.name: ReportSaAbnormallyFrozenWithUserId001
+ * @tc.desc: verify ReportSaAbnormallyFrozen with explicit user id still reports
+ * @tc.type: FUNC
+ */
+HWTEST_F(HisyseventAdapterTest, ReportSaAbnormallyFrozenWithUserId001, TestSize.Level3)
+{
+    ReportSaAbnormallyFrozen(TEST_SAID, "test_process", "frozen_reason", 100);
+    EXPECT_EQ(g_hisyseventCallCount, 1);
+}
+
+/**
+ * @tc.name: ReportSamgrSaLoadWithUserId001
+ * @tc.desc: verify ReportSamgrSaLoad with user id in info still reports
+ * @tc.type: FUNC
+ */
+HWTEST_F(HisyseventAdapterTest, ReportSamgrSaLoadWithUserId001, TestSize.Level3)
+{
+    SamgrSaLoadInfo info;
+    info.said = TEST_SAID;
+    info.userId = 100;
+    ReportSamgrSaLoad(info);
+    EXPECT_EQ(g_hisyseventCallCount, 1);
+}
+
 } // OHOS

@@ -793,6 +793,17 @@ int32_t SystemAbilityManagerStub::LoadSACheck(int32_t systemAbilityId)
     return ERR_OK;
 }
 
+int32_t SystemAbilityManagerStub::GetReportUserId(int32_t systemAbilityId)
+{
+#ifdef SUPPORT_MULTI_INSTANCE
+    auto* mgr = static_cast<SystemAbilityManager*>(this);
+    return mgr->RouteForUser(systemAbilityId, mgr->GetCallingUserId());
+#else
+    (void)systemAbilityId;
+    return -1;
+#endif
+}
+
 int32_t SystemAbilityManagerStub::LoadSystemAbilityInner(MessageParcel& data, MessageParcel& reply)
 {
     int32_t systemAbilityId = -1;
@@ -826,7 +837,7 @@ int32_t SystemAbilityManagerStub::LoadSystemAbilityInner(MessageParcel& data, Me
     int32_t result = LoadSystemAbility(systemAbilityId, callback);
     if (result != ERR_OK) {
         ReportSamgrSaLoadFail(systemAbilityId, IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(),
-            "interface load err:" + ToString(result));
+            "interface load err:" + ToString(result), GetReportUserId(systemAbilityId));
         HILOGE("loadSaInner fail ret:%{public}d", result);
     }
     HILOGD("LoadSystemAbilityInner result is %{public}d", result);
@@ -932,7 +943,7 @@ int32_t SystemAbilityManagerStub::UnloadSystemAbilityInner(MessageParcel& data, 
     int32_t result = UnloadSystemAbility(systemAbilityId);
     if (result != ERR_OK) {
         ReportSaUnLoadFail(systemAbilityId, IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(),
-            "interface unload err:" + ToString(result));
+            "interface unload err:" + ToString(result), GetReportUserId(systemAbilityId));
         HILOGE("unloadSa fail ret:%{public}d", result);
     }
     HILOGD("UnloadSystemAbilityInner result is %{public}d", result);
@@ -1907,7 +1918,7 @@ int32_t SystemAbilityManagerStub::LoadSystemAbilityWithUserIdInner(MessageParcel
     int32_t result = LoadSystemAbility(systemAbilityId, callback, userId);
     if (result != ERR_OK) {
         ReportSamgrSaLoadFail(systemAbilityId, IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(),
-            "interface load err:" + ToString(result));
+            "interface load err:" + ToString(result), userId);
         HILOGE("loadSaWithUserIdInner fail ret:%{public}d", result);
     }
     {

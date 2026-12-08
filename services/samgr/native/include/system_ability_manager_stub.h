@@ -329,6 +329,7 @@ private:
     int32_t UnSubscribeSystemProcessWithUserIdInner(MessageParcel& data, MessageParcel& reply);
 #endif
     static int32_t GetHapIdMultiuser(int32_t uid);
+    int32_t GetReportUserId(int32_t systemAbilityId);
     int32_t LoadSACheck(int32_t systemAbilityId);
     int32_t LoadRemoteSACheck(int32_t systemAbilityId);
     void SetSupportPrior(bool isSupport);

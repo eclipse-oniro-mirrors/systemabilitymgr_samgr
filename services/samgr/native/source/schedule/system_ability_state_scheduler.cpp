@@ -1837,7 +1837,7 @@ int32_t SystemAbilityStateScheduler::CheckStartEnableOnce(const OnDemandEvent& e
     }
     if (result != ERR_OK) {
         ReportSamgrSaLoadFail(saControl.saId, IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(),
-            "ondemand load err:" + ToString(result));
+            "ondemand load err:" + ToString(result), GetUserId());
     }
     return result;
 }
@@ -1874,7 +1874,7 @@ int32_t SystemAbilityStateScheduler::CheckStopEnableOnce(const OnDemandEvent& ev
     }
     if (result != ERR_OK) {
         ReportSaUnLoadFail(saControl.saId, IPCSkeleton::GetCallingPid(), IPCSkeleton::GetCallingUid(),
-            "Ondemand unload err:" + ToString(result));
+            "Ondemand unload err:" + ToString(result), GetUserId());
     }
     return result;
 }

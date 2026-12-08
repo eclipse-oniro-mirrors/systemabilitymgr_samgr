@@ -38,7 +38,10 @@ struct SamgrSaLoadInfo {
     std::string calleeProcessName;
     int32_t calleePid = -1;
     int32_t calleeUid = -1;
+    int32_t userId = -1;
 };
+
+std::string AppendUserId(const std::string& origin, int32_t userId);
 
 void ReportSaMainExit(const std::string& reason);
 
@@ -51,13 +54,13 @@ void WatchDogSendEvent(int32_t pid, uint32_t uid, const std::string& sendMsg,
 
 void ReportSaCrash(int32_t saId);
 
-void ReportSamgrSaLoadFail(int32_t said, int32_t pid, int32_t uid, const std::string& reason);
+void ReportSamgrSaLoadFail(int32_t said, int32_t pid, int32_t uid, const std::string& reason, int32_t userId = -1);
 
 void ReportSamgrSaLoad(const SamgrSaLoadInfo& samgrSaLoadInfo);
 
 void ReportSamgrSaUnload(int32_t said, int32_t pid, int32_t uid, int32_t eventId);
 
-void ReportSaUnLoadFail(int32_t saId, int32_t pid, int32_t uid, const std::string& reason);
+void ReportSaUnLoadFail(int32_t saId, int32_t pid, int32_t uid, const std::string& reason, int32_t userId = -1);
 
 void ReportSaLoadDuration(int32_t saId, int32_t keyStage, int64_t duration);
 
@@ -71,6 +74,7 @@ void ReportProcessStartDuration(const ProcessStartDurationInfo& procStartDurInfo
 
 void ReportProcessStopDuration(const std::string& processName, int32_t pid, int32_t uid, int64_t duration);
 
-void ReportSaAbnormallyFrozen(int32_t saId, const std::string& processName, const std::string& reason);
+void ReportSaAbnormallyFrozen(int32_t saId, const std::string& processName, const std::string& reason,
+    int32_t userId = -1);
 } // OHOS
 #endif // SAMGR_SERVICES_DFX_INCLUDE__HISYSEVENT_ADAPTER_H

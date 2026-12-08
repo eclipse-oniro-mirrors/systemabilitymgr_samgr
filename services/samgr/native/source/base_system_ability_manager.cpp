@@ -1292,7 +1292,7 @@ void BaseSystemAbilityManager::SendCheckLoadedMsg(int32_t systemAbilityId, const
         }
         LHILOGI("SendCheckLoadedMsg SA:%{public}d, load timeout", systemAbilityId);
         ReportSamgrSaLoadFail(systemAbilityId, IPCSkeleton::GetCallingPid(),
-            IPCSkeleton::GetCallingUid(), "time out");
+            IPCSkeleton::GetCallingUid(), "time out", self->GetUserId());
         SamgrUtil::SendUpdateSaState(systemAbilityId, "loadfail");
         if (self->IsCacheCommonEvent(systemAbilityId) && self->collectManager_ != nullptr) {
             self->collectManager_->ClearSaExtraDataId(systemAbilityId);
@@ -1671,7 +1671,7 @@ void BaseSystemAbilityManager::ReportSaLoadStartDfx(int32_t systemAbilityId, con
         abilityStateScheduler_->GetRunningSystemProcess(procName, procInfo);
     }
     SamgrSaLoadInfo samgrSaLoadInfo = {systemAbilityId, callPname, callPid, IPCSkeleton::GetCallingUid(),
-        event.eventId, procInfo.processName, procInfo.pid, procInfo.uid};
+        event.eventId, procInfo.processName, procInfo.pid, procInfo.uid, GetUserId()};
     ReportSamgrSaLoad(samgrSaLoadInfo);
 }
 
@@ -1938,7 +1938,7 @@ bool BaseSystemAbilityManager::IdleSystemAbility(int32_t systemAbilityId, const 
         }
         HILOG_WARN(LOG_CORE, "IdleSA timeout, SA:%{public}d, proc:%{public}s, userId:%{public}d",
             systemAbilityId, procNameStr.c_str(), userId);
-        ReportSaAbnormallyFrozen(systemAbilityId, procNameStr, "IdleSa timeout");
+        ReportSaAbnormallyFrozen(systemAbilityId, procNameStr, "IdleSa timeout", userId);
     };
     SamgrXCollie samgrXCollie("samgr--IdleSa_" + ToString(systemAbilityId), KILL_TIMEOUT_TIME, killPeerTask);
     return procObject->IdleAbility(systemAbilityId, idleReason, delayTime);
@@ -1972,7 +1972,7 @@ bool BaseSystemAbilityManager::ActiveSystemAbility(int32_t systemAbilityId, cons
         }
         HILOG_WARN(LOG_CORE, "ActiveSA timeout, SA:%{public}d, proc:%{public}s, userId:%{public}d",
             systemAbilityId, procNameStr.c_str(), userId);
-        ReportSaAbnormallyFrozen(systemAbilityId, procNameStr, "ActiveSa timeout");
+        ReportSaAbnormallyFrozen(systemAbilityId, procNameStr, "ActiveSa timeout", userId);
     };
     SamgrXCollie samgrXCollie("samgr--ActiveSa_" + ToString(systemAbilityId), KILL_TIMEOUT_TIME, killPeerTask);
     return procObject->ActiveAbility(systemAbilityId, activeReason);

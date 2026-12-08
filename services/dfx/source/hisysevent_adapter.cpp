@@ -16,8 +16,6 @@
 
 #include <string>
 
-#include "def.h"
-
 // hisysevent report 500 times per 5s
 #define HISYSEVENT_PERIOD 5
 #define HISYSEVENT_THRESHOLD 500
@@ -66,6 +64,18 @@ constexpr int64_t SA_UNLOAD_DURATION_THRESHOLD_MS = 100;
 constexpr int64_t PROCESS_DURATION_THRESHOLD_MS = 500;
 }
 
+std::string AppendUserId(const std::string& origin, int32_t userId)
+{
+#ifdef SUPPORT_MULTI_INSTANCE
+    if (userId <= 0) {
+        return origin;
+    }
+    return origin + "_userId#" + std::to_string(userId);
+#else
+    return origin;
+#endif
+}
+
 static bool IsInCrashWhiteList(int32_t saId)
 {
     std::vector<int> whiteList = { 1205, 1213, 1215, 9999, 65537, 65830,
@@ -96,7 +106,7 @@ void ReportSaCrash(int32_t saId)
     }
 }
 
-void ReportSaUnLoadFail(int32_t saId, int32_t pid, int32_t uid, const std::string& reason)
+void ReportSaUnLoadFail(int32_t saId, int32_t pid, int32_t uid, const std::string& reason, int32_t userId)
 {
     int ret = HiSysEventWrite(HiSysEvent::Domain::SAMGR,
         SA_UNLOAD_FAIL,
@@ -104,7 +114,7 @@ void ReportSaUnLoadFail(int32_t saId, int32_t pid, int32_t uid, const std::strin
         SAID, saId,
         PID, pid,
         UID, uid,
-        REASON, reason);
+        REASON, AppendUserId(reason, userId));
     if (ret != 0) {
         HILOGE("report sa unload fail event failed! SA:%{public}d, ret %{public}d.", saId, ret);
     }
@@ -230,7 +240,7 @@ void ReportProcessStopFail(const std::string& processName, int32_t pid, int32_t 
     ReportProcessFail(PROCESS_STOP_FAIL, processName, pid, uid, reason);
 }
 
-void ReportSamgrSaLoadFail(int32_t said, int32_t pid, int32_t uid, const std::string& reason)
+void ReportSamgrSaLoadFail(int32_t said, int32_t pid, int32_t uid, const std::string& reason, int32_t userId)
 {
     int ret = HiSysEventWrite(HiSysEvent::Domain::SAMGR,
         ONDEMAND_SA_LOAD_FAIL,
@@ -238,7 +248,7 @@ void ReportSamgrSaLoadFail(int32_t said, int32_t pid, int32_t uid, const std::st
         SAID, said,
         PID, pid,
         UID, uid,
-        REASON, reason);
+        REASON, AppendUserId(reason, userId));
     if (ret != 0) {
         HILOGE("hisysevent report samgr sa load fail event failed! ret %{public}d.", ret);
     }
@@ -250,7 +260,7 @@ void ReportSamgrSaLoad(const SamgrSaLoadInfo& samgrSaLoadInfo)
         ONDEMAND_SA_LOAD,
         HiSysEvent::EventType::BEHAVIOR,
         SAID, samgrSaLoadInfo.said,
-        CALLING_PROCESS_NAME, samgrSaLoadInfo.callingProcessName,
+        CALLING_PROCESS_NAME, AppendUserId(samgrSaLoadInfo.callingProcessName, samgrSaLoadInfo.userId),
         CALLING_PID, samgrSaLoadInfo.callingPid,
         CALLING_UID, samgrSaLoadInfo.callingUid,
         EVENT, samgrSaLoadInfo.eventId,
@@ -332,14 +342,15 @@ void WatchDogSendEvent(int32_t pid, uint32_t uid, const std::string& sendMsg,
     }
 }
 
-void ReportSaAbnormallyFrozen(int32_t saId, const std::string& processName, const std::string& reason)
+void ReportSaAbnormallyFrozen(int32_t saId, const std::string& processName, const std::string& reason,
+    int32_t userId)
 {
     int ret = HiSysEventWrite(HiSysEvent::Domain::SAMGR,
         SA_ABNORMALLY_FROZEN,
         HiSysEvent::EventType::FAULT,
         SAID, saId,
         PROCESS_NAME, processName,
-        REASON, reason);
+        REASON, AppendUserId(reason, userId));
     if (ret != 0) {
         HILOGE("hisysevent report SA abnormally frozen event failed! ret %{public}d.", ret);
     }
