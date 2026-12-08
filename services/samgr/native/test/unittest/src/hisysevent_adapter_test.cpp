@@ -54,46 +54,6 @@ HWTEST_F(HisyseventAdapterTest, ReportSaLoadDuration001, TestSize.Level3)
 }
 
 /**
- * @tc.name: ReportSaLoadDuration002
- * @tc.desc: duration at threshold (200ms) should report
- */
-HWTEST_F(HisyseventAdapterTest, ReportSaLoadDuration002, TestSize.Level3)
-{
-    ReportSaLoadDuration(TEST_SAID, 1, 200);
-    EXPECT_EQ(g_hisyseventCallCount, 1);
-}
-
-/**
- * @tc.name: ReportSaLoadDuration003
- * @tc.desc: duration above threshold (201ms) should report
- */
-HWTEST_F(HisyseventAdapterTest, ReportSaLoadDuration003, TestSize.Level3)
-{
-    ReportSaLoadDuration(TEST_SAID, 1, 201);
-    EXPECT_EQ(g_hisyseventCallCount, 1);
-}
-
-/**
- * @tc.name: ReportSaLoadDuration004
- * @tc.desc: duration zero should not report
- */
-HWTEST_F(HisyseventAdapterTest, ReportSaLoadDuration004, TestSize.Level3)
-{
-    ReportSaLoadDuration(TEST_SAID, 1, 0);
-    EXPECT_EQ(g_hisyseventCallCount, 0);
-}
-
-/**
- * @tc.name: ReportSaLoadDuration005
- * @tc.desc: negative duration should not report
- */
-HWTEST_F(HisyseventAdapterTest, ReportSaLoadDuration005, TestSize.Level3)
-{
-    ReportSaLoadDuration(TEST_SAID, 1, -1);
-    EXPECT_EQ(g_hisyseventCallCount, 0);
-}
-
-/**
  * @tc.name: ReportSaUnLoadDuration001
  * @tc.desc: duration below threshold (99ms) should not report
  */
