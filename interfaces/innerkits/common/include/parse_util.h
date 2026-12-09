@@ -35,6 +35,8 @@ public:
     void OpenSo(uint32_t bootPhase);
     void CloseSo(int32_t systemAbilityId);
     bool LoadSaLib(int32_t systemAbilityId);
+    // Check whether the so of the specified system ability is shared by another loaded system ability.
+    bool IsSoShared(int32_t systemAbilityId);
     bool ParseTrustConfig(const std::string& profilePath, std::map<std::u16string, std::set<int32_t>>& values);
     void RemoveSaProfile(int32_t saId);
     bool CheckPathExist(const std::string& profilePath);

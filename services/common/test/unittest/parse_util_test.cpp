@@ -37,6 +37,9 @@ namespace {
     const int32_t MOCK_SAID = 1492;
     const int32_t TEST_PROFILE_SAID = 9999;
     const int32_t TEST_PROFILE_SAID_INVAILD = 9990;
+    const int32_t SHARED_SO_SAID = 9001;
+    const int32_t SHARED_SO_OTHER_SAID = 9002;
+    const std::string SHARED_SO_LIB_PATH = "/data/test/libshare.z.so";
     constexpr const char* SA_TAG_DEVICE_ON_LINE = "deviceonline";
     constexpr const char* SA_TAG_SETTING_SWITCH = "settingswitch";
     constexpr const char* SA_TAG_COMMON_EVENT = "commonevent";
@@ -562,6 +565,84 @@ HWTEST_F(ParseUtilTest, LoadSaLib005, TestSize.Level2)
     ret = parser_->LoadSaLib(MOCK_SAID);
     EXPECT_EQ(ret, true);
 }
+
+/**
+ * @tc.name: CloseSoShared001
+ * @tc.desc: test CloseSo skip close when so is shared by other loaded SA
+ * @tc.type: FUNC
+ */
+HWTEST_F(ParseUtilTest, CloseSoShared001, TestSize.Level3)
+{
+    DTEST_LOG << " CloseSoShared001 BEGIN" << std::endl;
+    parser_->saProfiles_.clear();
+    static int32_t mockSharedSo = 0;
+    DlHandle sharedHandle = &mockSharedSo;
+    SaProfile saProfile1;
+    saProfile1.saId = SHARED_SO_SAID;
+    saProfile1.libPath = SHARED_SO_LIB_PATH;
+    saProfile1.handle = sharedHandle;
+    parser_->saProfiles_.emplace_back(saProfile1);
+    SaProfile saProfile2;
+    saProfile2.saId = SHARED_SO_OTHER_SAID;
+    saProfile2.libPath = SHARED_SO_LIB_PATH;
+    saProfile2.handle = sharedHandle;
+    parser_->saProfiles_.emplace_back(saProfile2);
+    /**
+     * @tc.steps: step1. close shared so
+     * @tc.expected: step1. both handles keep non-null when so is shared
+     */
+    parser_->CloseSo(SHARED_SO_SAID);
+    SaProfile resultProfile1;
+    bool ret = parser_->GetProfile(SHARED_SO_SAID, resultProfile1);
+    EXPECT_EQ(ret, true);
+    EXPECT_EQ(resultProfile1.handle, sharedHandle);
+    SaProfile resultProfile2;
+    ret = parser_->GetProfile(SHARED_SO_OTHER_SAID, resultProfile2);
+    EXPECT_EQ(ret, true);
+    EXPECT_EQ(resultProfile2.handle, sharedHandle);
+    // clear profiles so mock handles are not passed to real dlclose by TearDown
+    parser_->saProfiles_.clear();
+    DTEST_LOG << " CloseSoShared001 END" << std::endl;
+}
+
+/**
+ * @tc.name: CloseSoShared002
+ * @tc.desc: test CloseSo is no-op when target SA handle is null and so is shared
+ * @tc.type: FUNC
+ */
+HWTEST_F(ParseUtilTest, CloseSoShared002, TestSize.Level3)
+{
+    DTEST_LOG << " CloseSoShared002 BEGIN" << std::endl;
+    parser_->saProfiles_.clear();
+    static int32_t mockSharedSo = 0;
+    DlHandle otherHandle = &mockSharedSo;
+    SaProfile saProfile1;
+    saProfile1.saId = SHARED_SO_SAID;
+    saProfile1.libPath = SHARED_SO_LIB_PATH;
+    saProfile1.handle = nullptr;
+    parser_->saProfiles_.emplace_back(saProfile1);
+    SaProfile saProfile2;
+    saProfile2.saId = SHARED_SO_OTHER_SAID;
+    saProfile2.libPath = SHARED_SO_LIB_PATH;
+    saProfile2.handle = otherHandle;
+    parser_->saProfiles_.emplace_back(saProfile2);
+    /**
+     * @tc.steps: step1. close so of SA whose handle is null
+     * @tc.expected: step1. other SA handle unchanged and target handle keeps null
+     */
+    parser_->CloseSo(SHARED_SO_SAID);
+    SaProfile resultProfile1;
+    bool ret = parser_->GetProfile(SHARED_SO_SAID, resultProfile1);
+    EXPECT_EQ(ret, true);
+    EXPECT_EQ(resultProfile1.handle, nullptr);
+    SaProfile resultProfile2;
+    ret = parser_->GetProfile(SHARED_SO_OTHER_SAID, resultProfile2);
+    EXPECT_EQ(ret, true);
+    EXPECT_EQ(resultProfile2.handle, otherHandle);
+    // clear profiles so mock handles are not passed to real dlclose by TearDown
+    parser_->saProfiles_.clear();
+    DTEST_LOG << " CloseSoShared002 END" << std::endl;
+}
 /**
  * @tc.name: GetProcessName001
  * @tc.desc: Verify if can get procesname
@@ -967,6 +1048,51 @@ HWTEST_F(ParseUtilTest, ParseSystemAbility001, TestSize.Level3)
     EXPECT_EQ(saProfile.stopOnDemand.unrefUnload, true);
 
     DTEST_LOG << " ParseSystemAbility001 END" << std::endl;
+}
+
+/**
+ * @tc.name: ParseIndependentUnload001
+ * @tc.desc: parse systemability tag with independent-unload true
+ * @tc.type: FUNC
+ */
+HWTEST_F(ParseUtilTest, ParseIndependentUnload001, TestSize.Level3)
+{
+    DTEST_LOG << " ParseIndependentUnload001 BEGIN" << std::endl;
+    nlohmann::json systemAbilityJson;
+    SaProfile saProfile;
+    systemAbilityJson["name"] = DISTRIBUTED_DEVICE_PROFILE_SA_ID;
+    systemAbilityJson["libpath"] = "/system/lib/test.so";
+    systemAbilityJson["independent-unload"] = true;
+    /**
+     * @tc.steps: step1. parse systemAbility with independent-unload true
+     * @tc.expected: step1. parse success and independentUnload is true
+     */
+    bool ret = parser_->ParseSystemAbility(saProfile, systemAbilityJson);
+    EXPECT_EQ(ret, true);
+    EXPECT_EQ(saProfile.independentUnload, true);
+    DTEST_LOG << " ParseIndependentUnload001 END" << std::endl;
+}
+
+/**
+ * @tc.name: ParseIndependentUnload002
+ * @tc.desc: parse systemability tag without independent-unload, default false
+ * @tc.type: FUNC
+ */
+HWTEST_F(ParseUtilTest, ParseIndependentUnload002, TestSize.Level3)
+{
+    DTEST_LOG << " ParseIndependentUnload002 BEGIN" << std::endl;
+    nlohmann::json systemAbilityJson;
+    SaProfile saProfile;
+    systemAbilityJson["name"] = DISTRIBUTED_DEVICE_PROFILE_SA_ID;
+    systemAbilityJson["libpath"] = "/system/lib/test.so";
+    /**
+     * @tc.steps: step1. parse systemAbility without independent-unload tag
+     * @tc.expected: step1. parse success and independentUnload keeps default false
+     */
+    bool ret = parser_->ParseSystemAbility(saProfile, systemAbilityJson);
+    EXPECT_EQ(ret, true);
+    EXPECT_EQ(saProfile.independentUnload, false);
+    DTEST_LOG << " ParseIndependentUnload002 END" << std::endl;
 }
 
 /**

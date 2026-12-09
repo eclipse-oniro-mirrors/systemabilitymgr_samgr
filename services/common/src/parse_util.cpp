@@ -48,6 +48,7 @@ constexpr const char* SA_TAG_DEPEND_TIMEOUT_COMPATIBILITY = "depend_time_out";
 constexpr const char* SA_TAG_RUN_ON_CREATE = "run-on-create";
 constexpr const char* SA_TAG_MODULE_UPDATE = "module-update";
 constexpr const char* SA_TAG_AUTO_RESTART = "auto-restart";
+constexpr const char* SA_TAG_INDEPENDENT_UNLOAD = "independent-unload";
 constexpr const char* SA_TAG_DISTRIBUTED = "distributed";
 constexpr const char* SA_TAG_CACHE_COMMON_EVENT = "cache-common-event";
 constexpr const char* SA_TAG_DUMP_LEVEL = "dump-level";
@@ -123,10 +124,37 @@ void ParseUtil::CloseSo(int32_t systemAbilityId)
 {
     for (auto& saProfile : saProfiles_) {
         if (saProfile.saId == systemAbilityId) {
+            if (IsSoShared(systemAbilityId)) {
+                HILOGI("SA:%{public}d lib %{public}s is shared by other SA, skip close so!",
+                    systemAbilityId, saProfile.libPath.c_str());
+                break;
+            }
             CloseHandle(saProfile);
             break;
         }
     }
+}
+
+// Check whether the so of the specified system ability is shared by another loaded system ability.
+bool ParseUtil::IsSoShared(int32_t systemAbilityId)
+{
+    string libPath;
+    for (const auto& saProfile : saProfiles_) {
+        if (saProfile.saId == systemAbilityId) {
+            libPath = saProfile.libPath;
+            break;
+        }
+    }
+    if (libPath.empty()) {
+        return false;
+    }
+    for (const auto& saProfile : saProfiles_) {
+        if (saProfile.saId != systemAbilityId && saProfile.libPath == libPath &&
+            saProfile.handle != nullptr) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void ParseUtil::ClearResource()
@@ -430,6 +458,7 @@ bool ParseUtil::ParseSystemAbilityGetSaExtInfo(SaProfile& saProfile, nlohmann::j
     GetBoolFromJson(systemAbilityJson, SA_TAG_AUTO_RESTART, saProfile.autoRestart);
     GetBoolFromJson(systemAbilityJson, SA_TAG_DISTRIBUTED, saProfile.distributed);
     GetBoolFromJson(systemAbilityJson, SA_TAG_CACHE_COMMON_EVENT, saProfile.cacheCommonEvent);
+    GetBoolFromJson(systemAbilityJson, SA_TAG_INDEPENDENT_UNLOAD, saProfile.independentUnload);
     GetIntArrayFromJson(systemAbilityJson, SA_TAG_DEPEND, saProfile.dependSa);
     GetInt32FromJson(systemAbilityJson, SA_TAG_DEPEND_TIMEOUT, saProfile.dependTimeout);
     if (saProfile.dependTimeout == 0) {
