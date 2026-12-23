@@ -1240,6 +1240,74 @@ HWTEST_F(ParseUtilTest, CheckLogicRelationship001, TestSize.Level3)
 }
 
 /**
+ * @tc.name: CheckLogicRelationship002
+ * @tc.desc: Reject unequal multi-digit values without a comparison operator
+ * @tc.type: FUNC
+ */
+HWTEST_F(ParseUtilTest, CheckLogicRelationship002, TestSize.Level3)
+{
+    EXPECT_FALSE(parser_->CheckLogicRelationship("10", "100"));
+    EXPECT_FALSE(parser_->CheckLogicRelationship("2", "20"));
+}
+
+/**
+ * @tc.name: CheckLogicRelationship003
+ * @tc.desc: Compare the complete negative value without a comparison operator
+ * @tc.type: FUNC
+ */
+HWTEST_F(ParseUtilTest, CheckLogicRelationship003, TestSize.Level3)
+{
+    EXPECT_FALSE(parser_->CheckLogicRelationship("-1", "-10"));
+    EXPECT_FALSE(parser_->CheckLogicRelationship("-12", "-123"));
+}
+
+/**
+ * @tc.name: CheckLogicRelationship004
+ * @tc.desc: Do not discard trailing characters before integer conversion
+ * @tc.type: FUNC
+ */
+HWTEST_F(ParseUtilTest, CheckLogicRelationship004, TestSize.Level3)
+{
+    EXPECT_FALSE(parser_->CheckLogicRelationship("100", "100x"));
+    EXPECT_FALSE(parser_->CheckLogicRelationship("10", "10."));
+}
+
+/**
+ * @tc.name: CheckLogicRelationship005
+ * @tc.desc: Compare complete integer values and retain direct string and empty-profile matching
+ * @tc.type: FUNC
+ */
+HWTEST_F(ParseUtilTest, CheckLogicRelationship005, TestSize.Level3)
+{
+    EXPECT_TRUE(parser_->CheckLogicRelationship("1", "01"));
+    EXPECT_TRUE(parser_->CheckLogicRelationship("01", "1"));
+    EXPECT_TRUE(parser_->CheckLogicRelationship("-1", "-01"));
+    EXPECT_FALSE(parser_->CheckLogicRelationship("1", "+1"));
+    EXPECT_TRUE(parser_->CheckLogicRelationship("ready", "ready"));
+    EXPECT_FALSE(parser_->CheckLogicRelationship("ready", "busy"));
+    EXPECT_TRUE(parser_->CheckLogicRelationship("ready", ""));
+    EXPECT_TRUE(parser_->CheckLogicRelationship("", ""));
+    EXPECT_FALSE(parser_->CheckLogicRelationship("", "1"));
+}
+
+/**
+ * @tc.name: CheckLogicRelationship006
+ * @tc.desc: Check complete integer boundaries and preserve relational comparisons
+ * @tc.type: FUNC
+ */
+HWTEST_F(ParseUtilTest, CheckLogicRelationship006, TestSize.Level3)
+{
+    EXPECT_FALSE(parser_->CheckLogicRelationship("214748364", "2147483648"));
+    EXPECT_FALSE(parser_->CheckLogicRelationship("-214748364", "-2147483649"));
+    EXPECT_TRUE(parser_->CheckLogicRelationship("2147483647", ">=2147483647"));
+    EXPECT_TRUE(parser_->CheckLogicRelationship("-2147483648", "<=-2147483648"));
+    EXPECT_TRUE(parser_->CheckLogicRelationship("10", ">9"));
+    EXPECT_FALSE(parser_->CheckLogicRelationship("10", ">10"));
+    EXPECT_TRUE(parser_->CheckLogicRelationship("10", "<11"));
+    EXPECT_FALSE(parser_->CheckLogicRelationship("10", "<10"));
+}
+
+/**
  * @tc.name: ParseSystemAbilityGetExtension001
  * @tc.desc: parse sytemability extension tag
  * @tc.type: FUNC
