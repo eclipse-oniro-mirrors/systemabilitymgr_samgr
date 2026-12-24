@@ -382,6 +382,7 @@ int64_t CommonEventCollect::SaveOnDemandReasonExtraData(const EventFwk::CommonEv
         data.GetData().c_str());
     AAFwk::Want want = data.GetWant();
     if (internalCustomEvents_.count(want.GetAction()) > 0) {
+        HILOGD("Skip extraData for internal custom event: %{public}s", want.GetAction().c_str());
         return -1;
     }
     auto keySet = want.GetParams().KeySet();
@@ -397,6 +398,7 @@ int64_t CommonEventCollect::SaveOnDemandReasonExtraData(const EventFwk::CommonEv
     wantMap[BUNDLE_NAME] = want.GetBundle();
     std::string dataStr = data.GetData();
     if (dataStr.size() > MAX_SINGLE_EXTRA_DATA_LEN) {
+        HILOGW("extraData truncated from %{public}zu to %{public}zu", dataStr.size(), MAX_SINGLE_EXTRA_DATA_LEN);
         dataStr = dataStr.substr(0, MAX_SINGLE_EXTRA_DATA_LEN);
     }
     int64_t extraDataId = 0;
