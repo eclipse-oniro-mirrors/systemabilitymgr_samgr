@@ -1204,4 +1204,100 @@ HWTEST_F(CommonEventCollectTest, OnStopNullSubscriber001, TestSize.Level3)
     EXPECT_EQ(commonEventCollect->commonEventSubscriber_, nullptr);
     DTEST_LOG << " OnStopNullSubscriber001 END" << std::endl;
 }
+
+/**
+ * @tc.name: SaveExtraDataSkipCustomEvent001
+ * @tc.desc: test SaveOnDemandReasonExtraData skips internal custom events
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, SaveExtraDataSkipCustomEvent001, TestSize.Level3)
+{
+    DTEST_LOG << " SaveExtraDataSkipCustomEvent001 BEGIN" << std::endl;
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    commonEventCollect->workHandler_ = std::make_shared<CommonHandler>(commonEventCollect);
+    commonEventCollect->internalCustomEvents_.insert("RECENT_EVENT");
+
+    EventFwk::CommonEventData eventData;
+    AAFwk::Want want;
+    want.SetAction("RECENT_EVENT");
+    eventData.SetWant(want);
+
+    int64_t ret = commonEventCollect->SaveOnDemandReasonExtraData(eventData);
+    EXPECT_EQ(ret, -1);
+    EXPECT_EQ(commonEventCollect->extraDatas_.size(), 0u);
+    DTEST_LOG << " SaveExtraDataSkipCustomEvent001 END" << std::endl;
+}
+
+/**
+ * @tc.name: SaveExtraDataSkipCustomEvent002
+ * @tc.desc: test SaveOnDemandReasonExtraData caches normal system events
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, SaveExtraDataSkipCustomEvent002, TestSize.Level3)
+{
+    DTEST_LOG << " SaveExtraDataSkipCustomEvent002 BEGIN" << std::endl;
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    commonEventCollect->workHandler_ = std::make_shared<CommonHandler>(commonEventCollect);
+    commonEventCollect->internalCustomEvents_.insert("RECENT_EVENT");
+
+    EventFwk::CommonEventData eventData;
+    AAFwk::Want want;
+    want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_ON);
+    eventData.SetWant(want);
+
+    int64_t ret = commonEventCollect->SaveOnDemandReasonExtraData(eventData);
+    EXPECT_NE(ret, -1);
+    EXPECT_EQ(commonEventCollect->extraDatas_.size(), 1u);
+    DTEST_LOG << " SaveExtraDataSkipCustomEvent002 END" << std::endl;
+}
+
+/**
+ * @tc.name: SaveExtraDataLimit001
+ * @tc.desc: test SaveOnDemandReasonExtraData rejects when cache is full
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, SaveExtraDataLimit001, TestSize.Level3)
+{
+    DTEST_LOG << " SaveExtraDataLimit001 BEGIN" << std::endl;
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    commonEventCollect->workHandler_ = std::make_shared<CommonHandler>(commonEventCollect);
+    for (size_t i = 0; i < 1000; i++) {
+        commonEventCollect->extraDatas_[static_cast<int64_t>(i + 1)] = OnDemandReasonExtraData();
+    }
+    EXPECT_EQ(commonEventCollect->extraDatas_.size(), 1000u);
+
+    EventFwk::CommonEventData eventData;
+    AAFwk::Want want;
+    want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_ON);
+    eventData.SetWant(want);
+
+    int64_t ret = commonEventCollect->SaveOnDemandReasonExtraData(eventData);
+    EXPECT_EQ(ret, -1);
+    EXPECT_EQ(commonEventCollect->extraDatas_.size(), 1000u);
+    DTEST_LOG << " SaveExtraDataLimit001 END" << std::endl;
+}
+
+/**
+ * @tc.name: SaveExtraDataTruncate001
+ * @tc.desc: test SaveOnDemandReasonExtraData truncates oversized data string
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, SaveExtraDataTruncate001, TestSize.Level3)
+{
+    DTEST_LOG << " SaveExtraDataTruncate001 BEGIN" << std::endl;
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    commonEventCollect->workHandler_ = std::make_shared<CommonHandler>(commonEventCollect);
+
+    EventFwk::CommonEventData eventData;
+    AAFwk::Want want;
+    want.SetAction(EventFwk::CommonEventSupport::COMMON_EVENT_SCREEN_ON);
+    eventData.SetWant(want);
+    std::string largeData(20 * 1024, 'x');
+    eventData.SetData(largeData);
+
+    int64_t ret = commonEventCollect->SaveOnDemandReasonExtraData(eventData);
+    EXPECT_NE(ret, -1);
+    EXPECT_EQ(commonEventCollect->extraDatas_.size(), 1u);
+    DTEST_LOG << " SaveExtraDataTruncate001 END" << std::endl;
+}
 } // namespace OHOS

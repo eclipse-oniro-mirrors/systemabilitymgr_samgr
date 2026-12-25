@@ -43,6 +43,8 @@ constexpr uint32_t REMOVE_EXTRA_DATA_EVENT = 12;
 constexpr uint32_t REMOVE_EXTRA_DATA_DELAY_TIME = 300000;
 constexpr uint32_t UNSUB_DELAY_TIME = 10 * 1000;
 constexpr int64_t MAX_EXTRA_DATA_ID = 1000000000;
+constexpr size_t MAX_EXTRA_DATA_SIZE = 1000;
+constexpr size_t MAX_SINGLE_EXTRA_DATA_LEN = 10 * 1024;
 constexpr int32_t COMMON_EVENT_SERVICE_ID = 3299;
 constexpr int32_t TRIGGER_THREAD_RECLAIM_DELAY_TIME = 130;
 constexpr int32_t TRIGGER_THREAD_RECLAIM_DURATION_TIME = 2;
@@ -187,6 +189,7 @@ void CommonEventCollect::Init(const std::list<SaProfile>& onDemandSaProfiles)
         commonEventNames_.insert(EventFwk::CommonEventSupport::COMMON_EVENT_POWER_DISCONNECTED);
         commonEventNames_.insert(EventFwk::CommonEventSupport::COMMON_EVENT_USER_UNLOCKED);
         commonEventNames_.insert(COMMON_RECENT_EVENT);
+        internalCustomEvents_.insert(COMMON_RECENT_EVENT);
     }
 
     for (auto& profile : onDemandSaProfiles) {
@@ -378,6 +381,10 @@ int64_t CommonEventCollect::SaveOnDemandReasonExtraData(const EventFwk::CommonEv
     HILOGD("CommonEventCollect extraData code: %{public}d, data: %{public}s", data.GetCode(),
         data.GetData().c_str());
     AAFwk::Want want = data.GetWant();
+    if (internalCustomEvents_.count(want.GetAction()) > 0) {
+        HILOGD("Skip extraData for internal custom event: %{public}s", want.GetAction().c_str());
+        return -1;
+    }
     auto keySet = want.GetParams().KeySet();
     std::map<std::string, std::string> wantMap;
     for (const auto& key : keySet) {
@@ -389,11 +396,20 @@ int64_t CommonEventCollect::SaveOnDemandReasonExtraData(const EventFwk::CommonEv
     wantMap[UID] = std::to_string(uid);
     wantMap[NET_TYPE] = std::to_string(netType);
     wantMap[BUNDLE_NAME] = want.GetBundle();
+    std::string dataStr = data.GetData();
+    if (dataStr.size() > MAX_SINGLE_EXTRA_DATA_LEN) {
+        HILOGW("extraData truncated from %{public}zu to %{public}zu", dataStr.size(), MAX_SINGLE_EXTRA_DATA_LEN);
+        dataStr = dataStr.substr(0, MAX_SINGLE_EXTRA_DATA_LEN);
+    }
     int64_t extraDataId = 0;
     {
         std::lock_guard<samgr::mutex> autoLock(extraDataLock_);
+        if (extraDatas_.size() >= MAX_EXTRA_DATA_SIZE) {
+            HILOGW("extraDatas_ exceeds limit %{public}zu, drop event", extraDatas_.size());
+            return -1;
+        }
         wantMap[COMMON_EVENT_ACTION_NAME] = want.GetAction();
-        OnDemandReasonExtraData extraData(data.GetCode(), data.GetData(), wantMap);
+        OnDemandReasonExtraData extraData(data.GetCode(), dataStr, wantMap);
 
         extraDataId = GenerateExtraDataIdLocked();
         extraDatas_[extraDataId] = extraData;
