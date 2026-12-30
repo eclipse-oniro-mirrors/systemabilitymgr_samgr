@@ -70,6 +70,12 @@ CommonEventCollect::CommonEventCollect(const sptr<IReport>& report,
 {
 }
 
+CommonEventCollect::~CommonEventCollect()
+{
+    CleanupCommonEventSubscriber();
+    UnSubscribeCommonEventServiceListener();
+}
+
 void CommonEventCollect::RemoveWhiteCommonEvent()
 {
     std::lock_guard<samgr::mutex> autoLock(commonEventStateLock_);
@@ -124,12 +130,9 @@ int32_t CommonEventCollect::OnStart()
 
 int32_t CommonEventCollect::OnStop()
 {
-    if (commonEventSubscriber_ != nullptr) {
-        EventFwk::CommonEventManager::UnSubscribeCommonEvent(commonEventSubscriber_);
-        commonEventSubscriber_->Reset();
-        commonEventSubscriber_ = nullptr;
-    }
     CleanFfrt();
+    CleanupCommonEventSubscriber();
+    UnSubscribeCommonEventServiceListener();
     if (workHandler_ != nullptr) {
         workHandler_ = nullptr;
     }
@@ -255,6 +258,49 @@ bool CommonEventCollect::CreateCommonEventSubscriberLocked()
     return ret;
 }
 
+void CommonEventCollect::SubscribeCommonEventServiceListener()
+{
+    std::lock_guard<samgr::mutex> autoLock(commonEventListenerLock_);
+    if (commonEventListener_ != nullptr) {
+        HILOGD("CommonEventCollect listener already subscribed");
+        return;
+    }
+
+    sptr<CommonEventListener> listener = new CommonEventListener(this);
+    int32_t ret = SystemAbilityManager::GetInstance()->SubscribeSystemAbility(COMMON_EVENT_SERVICE_ID, listener);
+    if (ret != ERR_OK) {
+        HILOGE("SubscribeCommonEventServiceListener failed, ret:%{public}d", ret);
+        return;
+    }
+    commonEventListener_ = listener;
+}
+
+void CommonEventCollect::UnSubscribeCommonEventServiceListener()
+{
+    std::lock_guard<samgr::mutex> autoLock(commonEventListenerLock_);
+    if (commonEventListener_ == nullptr) {
+        return;
+    }
+
+    int32_t ret = SystemAbilityManager::GetInstance()->UnSubscribeSystemAbility(COMMON_EVENT_SERVICE_ID,
+        commonEventListener_);
+    if (ret != ERR_OK) {
+        HILOGE("UnSubscribeCommonEventServiceListener failed, ret:%{public}d", ret);
+        return;
+    }
+    commonEventListener_ = nullptr;
+}
+
+void CommonEventCollect::CleanupCommonEventSubscriber()
+{
+    std::lock_guard<samgr::mutex> autoLock(commonEventSubscriberLock_);
+    if (commonEventSubscriber_ != nullptr) {
+        EventFwk::CommonEventManager::UnSubscribeCommonEvent(commonEventSubscriber_);
+        commonEventSubscriber_->Reset();
+        commonEventSubscriber_ = nullptr;
+    }
+}
+
 bool CommonEventCollect::SendEvent(uint32_t eventId)
 {
     if (workHandler_ == nullptr) {
@@ -269,13 +315,14 @@ CommonEventListener::CommonEventListener(const sptr<CommonEventCollect>& commonE
 
 void CommonEventListener::OnAddSystemAbility(int32_t systemAbilityId, const std::string& deviceId)
 {
-    if (commonEventCollect_ == nullptr) {
+    auto commonEventCollect = commonEventCollect_.promote();
+    if (commonEventCollect == nullptr) {
         HILOGE("commonEventCollect_ is nullptr!");
         return;
     }
     if (systemAbilityId == COMMON_EVENT_SERVICE_ID) {
         HILOGI("CommonEventCollect ces is ready");
-        commonEventCollect_->SendEvent(SUB_COMMON_EVENT);
+        commonEventCollect->SendEvent(SUB_COMMON_EVENT);
     }
 }
 
@@ -711,8 +758,7 @@ void CommonHandler::ProcessEvent(uint32_t eventId, int64_t extraDataId)
         }
         return;
     }
-    sptr<CommonEventListener> listener = new CommonEventListener(commonCollect);
-    SystemAbilityManager::GetInstance()->SubscribeSystemAbility(COMMON_EVENT_SERVICE_ID, listener);
+    commonCollect->SubscribeCommonEventServiceListener();
 }
 
 bool CommonHandler::SendEvent(uint32_t eventId)

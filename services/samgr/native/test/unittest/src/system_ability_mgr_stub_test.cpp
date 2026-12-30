@@ -2271,6 +2271,11 @@ HWTEST_F(SystemAbilityMgrStubTest, OnUserStateChanged001, TestSize.Level3)
     ret = saMgr->OnUserStateChanged(userId, USER_STATE_STOPPING);
     EXPECT_EQ(ret, ERR_OK);
     {
+        auto lifecycleLock = saMgr->userLifecycleManager_.GetUserLifecycleLock(userId);
+        std::lock_guard<samgr::mutex> lock(*lifecycleLock);
+        saMgr->userLifecycleManager_.RunDelayedStopLocked(userId);
+    }
+    {
         std::shared_lock<samgr::shared_mutex> lock(saMgr->userLifecycleManager_.userStateLock_);
         auto it = saMgr->userLifecycleManager_.userStateMap_.find(userId);
         EXPECT_EQ(it, saMgr->userLifecycleManager_.userStateMap_.end());

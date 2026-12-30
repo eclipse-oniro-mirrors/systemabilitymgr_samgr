@@ -31,7 +31,7 @@ class CommonEventCollect : public ICollectPlugin {
 public:
     explicit CommonEventCollect(const sptr<IReport>& report,
         const std::weak_ptr<BaseSystemAbilityManager>& manager = {});
-    ~CommonEventCollect() = default;
+    ~CommonEventCollect() override;
 
     void CleanFfrt() override;
     void SetFfrt() override;
@@ -47,6 +47,9 @@ public:
     bool GetOnDemandReasonExtraData(int64_t extraDataId, OnDemandReasonExtraData& extraData) override;
     bool CreateCommonEventSubscriber();
     bool CreateCommonEventSubscriberLocked();
+    void SubscribeCommonEventServiceListener();
+    void UnSubscribeCommonEventServiceListener();
+    void CleanupCommonEventSubscriber();
     bool SendEvent(uint32_t eventId);
     std::string GetParamFromWant(const std::string& key, const AAFwk::Want& data);
     void InitCommonEventState(const OnDemandEvent& evnet);
@@ -79,6 +82,8 @@ private:
     std::set<std::string> commonEventNames_;
     std::shared_ptr<CommonHandler> workHandler_;
     std::shared_ptr<CommonHandler> unsubHandler_;
+    samgr::mutex commonEventListenerLock_;
+    sptr<ISystemAbilityStatusChange> commonEventListener_ = nullptr;
     std::shared_ptr<CommonEventSubscriber> commonEventSubscriber_ = nullptr;
     samgr::mutex commonEventStateLock_;
     std::set<std::string> commonEventWhitelist;
@@ -103,7 +108,7 @@ public:
     void OnAddSystemAbility(int32_t systemAbilityId, const std::string& deviceId) override;
     void OnRemoveSystemAbility(int32_t systemAblityId, const std::string& deviceId) override;
 private:
-    sptr<CommonEventCollect> commonEventCollect_;
+    wptr<CommonEventCollect> commonEventCollect_;
 };
 class CommonHandler {
     public:

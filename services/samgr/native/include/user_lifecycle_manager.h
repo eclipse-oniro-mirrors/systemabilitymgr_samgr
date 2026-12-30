@@ -89,14 +89,20 @@ private:
     };
 
     std::shared_ptr<samgr::mutex> GetUserLifecycleLock(int32_t userId);
-    int32_t HandleUserActivating(int32_t userId);
+    std::shared_ptr<FFRTHandler> GetOrCreateUserHandler(int32_t userId);
+    int32_t HandleUserActivatingRequest(int32_t userId);
+    int32_t CreateUserManagerLocked(int32_t userId);
     int32_t HandleUserSwitching(int32_t userId);
-    int32_t HandleUserStopping(int32_t userId);
-    void StartUserStopping(int32_t userId, const std::shared_ptr<MultiSystemAbilityManager>& manager);
-    void PostUserStopTimeoutTask(int32_t userId, const std::shared_ptr<UserStopping>& stoppingContext,
-        const std::shared_ptr<FFRTHandler>& stopHandler);
-    void CompleteUserStopping(int32_t userId, const std::shared_ptr<UserStopping>& stoppingContext);
-    void CancelPendingStopTasks();
+    int32_t HandleUserStoppingRequest(int32_t userId);
+    void PostDelayedStop(int32_t userId);
+    void RunDelayedStopLocked(int32_t userId);
+    void StartUserStopping(int32_t userId, const std::shared_ptr<UserStopping>& stoppingContext);
+    void PostStopTimeout(int32_t userId, const std::shared_ptr<UserStopping>& stoppingContext);
+    void FinishStopLocked(int32_t userId, const std::shared_ptr<UserStopping>& stoppingContext);
+    void StopUserProcesses(int32_t userId, const std::shared_ptr<UserStopping>& stoppingContext);
+    bool FinalizeStoppingLocked(int32_t userId, const std::shared_ptr<UserStopping>& stoppingContext);
+    void ReactivateUserLocked(int32_t userId);
+    void CancelPendingTasks();
     void RemoveExpiredGlobalSubscriptionsLocked();
     void RollbackSaSubscribe(const std::vector<std::shared_ptr<MultiSystemAbilityManager>>& managers,
         int32_t systemAbilityId, const sptr<ISystemAbilityStatusChange>& listener);
@@ -113,12 +119,15 @@ private:
     std::map<int32_t, std::shared_ptr<samgr::mutex>> lifecycleLocks_;
     mutable samgr::shared_mutex userStateLock_;
     std::map<int32_t, SamgrUserState> userStateMap_;
+    std::map<int32_t, SamgrUserState> targetStates_;
     std::map<int32_t, std::shared_ptr<MultiSystemAbilityManager>> multiUserManagers_;
     std::map<int32_t, std::shared_ptr<UserStopping>> userStoppingContexts_;
-    // Keep each user's queue alive after its stop task returns to avoid destroying a queue from its own task.
+    // Keep each user's queue alive after its task returns to avoid destroying a queue from its own task.
     std::map<int32_t, std::shared_ptr<FFRTHandler>> stopTaskHandlers_;
     std::set<int32_t> validUserIds_;
+    std::set<int32_t> stopScheduledUsers_;
     std::atomic<int32_t> foregroundUserId_{SAMGR_INVALID_USER_ID};
+    std::atomic<int32_t> desiredForegroundUserId_{SAMGR_INVALID_USER_ID};
     std::shared_ptr<LifecycleTaskState> taskState_ = std::make_shared<LifecycleTaskState>();
 
     samgr::mutex globalSubscriptionLock_;

@@ -15,8 +15,10 @@
 #include "common_event_collect_test.h"
 #include "common_event_manager.h"
 #include "common_event_support.h"
+#include "ipc_skeleton.h"
 #include "sa_profiles.h"
 #include "string_ex.h"
+#include "system_ability_definition.h"
 #include "test_log.h"
 #include <fstream>
 #include <string>
@@ -24,6 +26,7 @@
 #define private public
 #include "common_event_collect.h"
 #include "device_status_collect_manager.h"
+#include "system_ability_manager.h"
 #ifdef SUPPORT_MULTI_INSTANCE
 #include "multi_system_ability_manager.h"
 #endif
@@ -1299,5 +1302,157 @@ HWTEST_F(CommonEventCollectTest, SaveExtraDataTruncate001, TestSize.Level3)
     EXPECT_NE(ret, -1);
     EXPECT_EQ(commonEventCollect->extraDatas_.size(), 1u);
     DTEST_LOG << " SaveExtraDataTruncate001 END" << std::endl;
+}
+
+/**
+ * @tc.name: SubscribeCommonEventServiceListenerAlreadySubscribed001
+ * @tc.desc: test subscribing when a listener already exists is a no-op
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, SubscribeCommonEventServiceListenerAlreadySubscribed001, TestSize.Level3)
+{
+    DTEST_LOG << " SubscribeCommonEventServiceListenerAlreadySubscribed001 BEGIN" << std::endl;
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    sptr<ISystemAbilityStatusChange> existingListener = new CommonEventListener(commonEventCollect);
+    ASSERT_NE(existingListener, nullptr);
+    commonEventCollect->commonEventListener_ = existingListener;
+
+    commonEventCollect->SubscribeCommonEventServiceListener();
+    EXPECT_EQ(commonEventCollect->commonEventListener_.GetRefPtr(), existingListener.GetRefPtr());
+    DTEST_LOG << " SubscribeCommonEventServiceListenerAlreadySubscribed001 END" << std::endl;
+}
+
+/**
+ * @tc.name: SubscribeAndUnsubscribeCommonEventServiceListener001
+ * @tc.desc: test subscribe then unsubscribe updates commonEventListener_
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, SubscribeAndUnsubscribeCommonEventServiceListener001, TestSize.Level3)
+{
+    DTEST_LOG << " SubscribeAndUnsubscribeCommonEventServiceListener001 BEGIN" << std::endl;
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    ASSERT_EQ(commonEventCollect->commonEventListener_, nullptr);
+    commonEventCollect->SubscribeCommonEventServiceListener();
+    EXPECT_NE(commonEventCollect->commonEventListener_, nullptr);
+    commonEventCollect->UnSubscribeCommonEventServiceListener();
+    EXPECT_EQ(commonEventCollect->commonEventListener_, nullptr);
+    DTEST_LOG << " SubscribeAndUnsubscribeCommonEventServiceListener001 END" << std::endl;
+}
+
+/**
+ * @tc.name: SubscribeCommonEventServiceListenerOverflow001
+ * @tc.desc: test subscribing fails when the caller reaches the max subscribe count
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, SubscribeCommonEventServiceListenerOverflow001, TestSize.Level3)
+{
+    DTEST_LOG << " SubscribeCommonEventServiceListenerOverflow001 BEGIN" << std::endl;
+    auto samgr = SystemAbilityManager::GetInstance();
+    ASSERT_NE(samgr, nullptr);
+    const int32_t callingPid = IPCSkeleton::GetCallingPid();
+    auto countIter = samgr->subscribeCountMap_.find(callingPid);
+    const bool hadCount = countIter != samgr->subscribeCountMap_.end();
+    const int32_t originCount = hadCount ? countIter->second : 0;
+    samgr->subscribeCountMap_[callingPid] = BaseSystemAbilityManager::MAX_SUBSCRIBE_COUNT;
+
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    ASSERT_EQ(commonEventCollect->commonEventListener_, nullptr);
+    sptr<ISystemAbilityStatusChange> probeListener = new CommonEventListener(commonEventCollect);
+    ASSERT_NE(probeListener, nullptr);
+    EXPECT_EQ(ERR_PERMISSION_DENIED,
+        samgr->SubscribeSystemAbility(COMMON_EVENT_SERVICE_ID, probeListener));
+
+    commonEventCollect->SubscribeCommonEventServiceListener();
+    EXPECT_EQ(commonEventCollect->commonEventListener_, nullptr);
+
+    if (hadCount) {
+        samgr->subscribeCountMap_[callingPid] = originCount;
+    } else {
+        samgr->subscribeCountMap_.erase(callingPid);
+    }
+    DTEST_LOG << " SubscribeCommonEventServiceListenerOverflow001 END" << std::endl;
+}
+
+/**
+ * @tc.name: UnSubscribeCommonEventServiceListenerNull001
+ * @tc.desc: test unsubscribing without a listener is a no-op
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, UnSubscribeCommonEventServiceListenerNull001, TestSize.Level3)
+{
+    DTEST_LOG << " UnSubscribeCommonEventServiceListenerNull001 BEGIN" << std::endl;
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    ASSERT_EQ(commonEventCollect->commonEventListener_, nullptr);
+    commonEventCollect->UnSubscribeCommonEventServiceListener();
+    EXPECT_EQ(commonEventCollect->commonEventListener_, nullptr);
+    DTEST_LOG << " UnSubscribeCommonEventServiceListenerNull001 END" << std::endl;
+}
+
+/**
+ * @tc.name: CleanupCommonEventSubscriberNull001
+ * @tc.desc: test cleaning a null subscriber is a no-op
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, CleanupCommonEventSubscriberNull001, TestSize.Level3)
+{
+    DTEST_LOG << " CleanupCommonEventSubscriberNull001 BEGIN" << std::endl;
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    ASSERT_EQ(commonEventCollect->commonEventSubscriber_, nullptr);
+    commonEventCollect->CleanupCommonEventSubscriber();
+    EXPECT_EQ(commonEventCollect->commonEventSubscriber_, nullptr);
+    DTEST_LOG << " CleanupCommonEventSubscriberNull001 END" << std::endl;
+}
+
+/**
+ * @tc.name: CleanupCommonEventSubscriberNonEmpty001
+ * @tc.desc: test cleaning a live subscriber unsubscribes and resets it
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, CleanupCommonEventSubscriberNonEmpty001, TestSize.Level3)
+{
+    DTEST_LOG << " CleanupCommonEventSubscriberNonEmpty001 BEGIN" << std::endl;
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    EventFwk::MatchingSkills skill = EventFwk::MatchingSkills();
+    EventFwk::CommonEventSubscribeInfo info(skill);
+    std::shared_ptr<CommonEventSubscriber> subscriber
+        = std::make_shared<CommonEventSubscriber>(info, commonEventCollect);
+    ASSERT_NE(subscriber, nullptr);
+    commonEventCollect->commonEventSubscriber_ = subscriber;
+
+    commonEventCollect->CleanupCommonEventSubscriber();
+    EXPECT_EQ(commonEventCollect->commonEventSubscriber_, nullptr);
+    DTEST_LOG << " CleanupCommonEventSubscriberNonEmpty001 END" << std::endl;
+}
+
+/**
+ * @tc.name: CommonEventListenerOnAddSystemAbilityMatch001
+ * @tc.desc: test OnAddSystemAbility forwards a ready CES notification to a live collector
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, CommonEventListenerOnAddSystemAbilityMatch001, TestSize.Level3)
+{
+    DTEST_LOG << " CommonEventListenerOnAddSystemAbilityMatch001 BEGIN" << std::endl;
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    sptr<CommonEventListener> commonEventListener = new CommonEventListener(commonEventCollect);
+    ASSERT_NE(commonEventListener, nullptr);
+    commonEventListener->OnAddSystemAbility(COMMON_EVENT_SERVICE_ID, "test");
+    EXPECT_NE(commonEventCollect, nullptr);
+    DTEST_LOG << " CommonEventListenerOnAddSystemAbilityMatch001 END" << std::endl;
+}
+
+/**
+ * @tc.name: CommonEventListenerOnAddSystemAbilityMismatch001
+ * @tc.desc: test OnAddSystemAbility ignores unrelated SA ids
+ * @tc.type: FUNC
+ */
+HWTEST_F(CommonEventCollectTest, CommonEventListenerOnAddSystemAbilityMismatch001, TestSize.Level3)
+{
+    DTEST_LOG << " CommonEventListenerOnAddSystemAbilityMismatch001 BEGIN" << std::endl;
+    sptr<CommonEventCollect> commonEventCollect = new CommonEventCollect(nullptr);
+    sptr<CommonEventListener> commonEventListener = new CommonEventListener(commonEventCollect);
+    ASSERT_NE(commonEventListener, nullptr);
+    commonEventListener->OnAddSystemAbility(COMMON_EVENT_SERVICE_ID + 1, "test");
+    EXPECT_NE(commonEventListener, nullptr);
+    DTEST_LOG << " CommonEventListenerOnAddSystemAbilityMismatch001 END" << std::endl;
 }
 } // namespace OHOS

@@ -29,6 +29,7 @@
 namespace OHOS {
 namespace {
 constexpr uint64_t USER_STOP_TIMEOUT = 5 * 1000;
+constexpr uint64_t USER_STOP_DELAY_MS = 5 * 1000;
 // ServiceWaitForStatusByUserId treats timeout <= 0 as the init default (30s).
 // Keep this bounded so the fallback can issue the stop request promptly.
 constexpr int32_t USER_STOP_STATUS_CHECK_TIMEOUT = 1;
@@ -37,22 +38,22 @@ constexpr const char* USER_STOP_HANDLER_PREFIX = "UserStopHandler_";
 
 UserLifecycleManager::~UserLifecycleManager()
 {
-    CancelPendingStopTasks();
+    CancelPendingTasks();
 }
 
 int32_t UserLifecycleManager::OnUserStateChanged(int32_t userId, SamgrUserState userState)
 {
-    HILOGD("OnUserStateChanged userId:%{public}d, state:%{public}d", userId, userState);
+    HILOGI("OnUserStateChanged userId:%{public}d, state:%{public}d", userId, userState);
 
     auto lifecycleLock = GetUserLifecycleLock(userId);
     std::lock_guard<samgr::mutex> lock(*lifecycleLock);
     switch (userState) {
         case USER_STATE_ACTIVATING:
-            return HandleUserActivating(userId);
+            return HandleUserActivatingRequest(userId);
         case USER_STATE_SWITCHING:
             return HandleUserSwitching(userId);
         case USER_STATE_STOPPING:
-            return HandleUserStopping(userId);
+            return HandleUserStoppingRequest(userId);
         default:
             HILOGE("OnUserStateChanged invalid state:%{public}d", userState);
             return ERR_INVALID_VALUE;
@@ -69,36 +70,53 @@ std::shared_ptr<samgr::mutex> UserLifecycleManager::GetUserLifecycleLock(int32_t
     return lifecycleLock;
 }
 
-int32_t UserLifecycleManager::HandleUserActivating(int32_t userId)
+int32_t UserLifecycleManager::HandleUserActivatingRequest(int32_t userId)
 {
-    HILOGD("HandleUserActivating userId:%{public}d", userId);
+    HILOGI("HandleUserActivating userId:%{public}d", userId);
 
     {
         std::unique_lock<samgr::shared_mutex> lock(userStateLock_);
-        auto stateIt = userStateMap_.find(userId);
-        if (stateIt != userStateMap_.end() && stateIt->second == USER_STATE_STOPPING) {
-            HILOGW("HandleUserActivating reject, userId:%{public}d is stopping", userId);
-            return ERR_INVALID_OPERATION;
+        // Store the latest requested state; a stop in progress uses it to decide whether to reactivate.
+        targetStates_[userId] = USER_STATE_ACTIVATING;
+        if (userStoppingContexts_.count(userId) > 0) {
+            HILOGI("HandleUserActivating deferred by stopping, userId:%{public}d", userId);
+            return ERR_OK;
         }
         if (multiUserManagers_.count(userId) > 0) {
-            HILOGD("HandleUserActivating userId:%{public}d already exists, skip", userId);
+            if (desiredForegroundUserId_.load() == userId) {
+                foregroundUserId_.store(userId);
+                HILOGI("HandleUserActivating apply pending switch, userId:%{public}d", userId);
+            }
+            HILOGI("HandleUserActivating userId:%{public}d already exists, skip", userId);
             return ERR_OK;
         }
     }
+    int32_t ret = CreateUserManagerLocked(userId);
+    if (ret != ERR_OK) {
+        std::unique_lock<samgr::shared_mutex> lock(userStateLock_);
+        targetStates_.erase(userId);
+        HILOGE("HandleUserActivating create failed, clear target, userId:%{public}d, ret:%{public}d",
+            userId, ret);
+    }
+    return ret;
+}
 
+int32_t UserLifecycleManager::CreateUserManagerLocked(int32_t userId)
+{
+    HILOGI("CreateUserManager begin, userId:%{public}d", userId);
     // Serialize creation with global subscription updates so the snapshot and insertion are atomic.
     std::lock_guard<samgr::mutex> subscriptionLock(globalSubscriptionLock_);
     RemoveExpiredGlobalSubscriptionsLocked();
 
     if (allSaProfiles_ == nullptr) {
-        HILOGE("HandleUserActivating allSaProfiles_ not initialized, userId:%{public}d", userId);
+        HILOGE("CreateUserManager allSaProfiles_ not initialized, userId:%{public}d", userId);
         return ERR_INVALID_VALUE;
     }
 
     auto mgr = std::make_shared<MultiSystemAbilityManager>(userId, globalSubscriptions_);
     int32_t ret = mgr->Init(*allSaProfiles_);
     if (ret != ERR_OK) {
-        HILOGE("HandleUserActivating Init MultiSAMgr failed, userId:%{public}d, ret:%{public}d",
+        HILOGE("CreateUserManager Init MultiSAMgr failed, userId:%{public}d, ret:%{public}d",
             userId, ret);
         mgr->Destroy();
         return ret;
@@ -107,7 +125,7 @@ int32_t UserLifecycleManager::HandleUserActivating(int32_t userId)
     {
         std::unique_lock<samgr::shared_mutex> lock(userStateLock_);
         if (multiUserManagers_.count(userId) > 0) {
-            HILOGW("HandleUserActivating userId:%{public}d created by another thread, "
+            HILOGW("CreateUserManager userId:%{public}d created by another thread, "
                 "destroy current", userId);
             lock.unlock();
             mgr->Destroy();
@@ -116,33 +134,47 @@ int32_t UserLifecycleManager::HandleUserActivating(int32_t userId)
         multiUserManagers_[userId] = mgr;
         validUserIds_.insert(userId);
         userStateMap_[userId] = USER_STATE_ACTIVATING;
+        if (desiredForegroundUserId_.load() == userId) {
+            foregroundUserId_.store(userId);
+            HILOGI("CreateUserManager apply pending switch, userId:%{public}d", userId);
+        }
     }
 
-    HILOGI("HandleUserActivating userId:%{public}d done", userId);
+    HILOGI("CreateUserManager userId:%{public}d done", userId);
     return ERR_OK;
 }
 
 int32_t UserLifecycleManager::HandleUserSwitching(int32_t userId)
 {
-    HILOGD("HandleUserSwitching userId:%{public}d", userId);
+    HILOGI("HandleUserSwitching userId:%{public}d", userId);
 
     {
         std::unique_lock<samgr::shared_mutex> lock(userStateLock_);
+        // The newest switch request wins: remember it before any state check so that a switch
+        // arriving while the user is stopping or not yet active can still be applied later.
+        desiredForegroundUserId_.store(userId);
 
-        auto stateIt = userStateMap_.find(userId);
-        if (stateIt != userStateMap_.end() && stateIt->second == USER_STATE_STOPPING) {
-            HILOGW("HandleUserSwitching reject, userId:%{public}d is stopping", userId);
-            return ERR_INVALID_VALUE;
-        }
-
-        if (userId == foregroundUserId_.load()) {
-            HILOGD("HandleUserSwitching userId:%{public}d already foreground, skip", userId);
+        if (multiUserManagers_.count(userId) == 0) {
+            HILOGI("HandleUserSwitching defer until active, userId:%{public}d", userId);
             return ERR_OK;
         }
 
-        if (multiUserManagers_.count(userId) == 0) {
-            HILOGE("HandleUserSwitching Manager not exist for userId:%{public}d", userId);
-            return ERR_INVALID_VALUE;
+        if (stopScheduledUsers_.count(userId) > 0) {
+            // A stop is pending for this user: only record the foreground target here.
+            // It is applied if the pending stop is cancelled by a later activation.
+            HILOGI("HandleUserSwitching defer while stop pending, userId:%{public}d", userId);
+            return ERR_OK;
+        }
+
+        auto stateIt = userStateMap_.find(userId);
+        if (stateIt != userStateMap_.end() && stateIt->second == USER_STATE_STOPPING) {
+            HILOGI("HandleUserSwitching defer while stopping, userId:%{public}d", userId);
+            return ERR_OK;
+        }
+
+        if (userId == foregroundUserId_.load()) {
+            HILOGI("HandleUserSwitching userId:%{public}d already foreground, skip", userId);
+            return ERR_OK;
         }
 
         userStateMap_[userId] = USER_STATE_SWITCHING;
@@ -153,68 +185,140 @@ int32_t UserLifecycleManager::HandleUserSwitching(int32_t userId)
     return ERR_OK;
 }
 
-int32_t UserLifecycleManager::HandleUserStopping(int32_t userId)
+std::shared_ptr<FFRTHandler> UserLifecycleManager::GetOrCreateUserHandler(int32_t userId)
 {
-    HILOGD("HandleUserStopping userId:%{public}d", userId);
-    std::shared_ptr<MultiSystemAbilityManager> mgr;
+    std::unique_lock<samgr::shared_mutex> lock(userStateLock_);
+    auto& handler = stopTaskHandlers_[userId];
+    if (handler == nullptr) {
+        handler = std::make_shared<FFRTHandler>(USER_STOP_HANDLER_PREFIX + std::to_string(userId));
+    }
+    return handler;
+}
+
+int32_t UserLifecycleManager::HandleUserStoppingRequest(int32_t userId)
+{
+    HILOGI("HandleUserStopping userId:%{public}d", userId);
+
     {
         std::unique_lock<samgr::shared_mutex> lock(userStateLock_);
+        // A stop request is the latest requested state; a later activation overrides it.
+        targetStates_[userId] = USER_STATE_STOPPING;
+
         if (userStoppingContexts_.count(userId) > 0) {
-            HILOGD("HandleUserStopping userId:%{public}d already stopping, skip", userId);
+            HILOGI("HandleUserStopping userId:%{public}d already stopping, skip", userId);
             return ERR_OK;
         }
-        userStateMap_[userId] = USER_STATE_STOPPING;
-        validUserIds_.erase(userId);
-
-        auto it = multiUserManagers_.find(userId);
-        if (it == multiUserManagers_.end()) {
-            HILOGW("HandleUserStopping Manager not found for userId:%{public}d", userId);
-            userStateMap_.erase(userId);
-            return ERR_INVALID_VALUE;
+        if (multiUserManagers_.count(userId) == 0) {
+            targetStates_.erase(userId);
+            HILOGW("HandleUserStopping no manager for userId:%{public}d, skip", userId);
+            return ERR_OK;
         }
-        mgr = it->second;
-        multiUserManagers_.erase(it);
-
-        if (userId == foregroundUserId_.load()) {
-            foregroundUserId_.store(SAMGR_INVALID_USER_ID);
-            HILOGI("HandleUserStopping foreground userId:%{public}d logged out, fallback to INVALID", userId);
+        if (stopScheduledUsers_.count(userId) > 0) {
+            HILOGI("HandleUserStopping userId:%{public}d already scheduled, skip", userId);
+            return ERR_OK;
         }
+        stopScheduledUsers_.insert(userId);
     }
 
-    StartUserStopping(userId, mgr);
+    PostDelayedStop(userId);
     return ERR_OK;
 }
 
-void UserLifecycleManager::StartUserStopping(
-    int32_t userId, const std::shared_ptr<MultiSystemAbilityManager>& manager)
+void UserLifecycleManager::PostDelayedStop(int32_t userId)
 {
-    auto stoppingContext = std::make_shared<UserStopping>();
-    stoppingContext->manager = manager;
-    stoppingContext->processNames = manager->GetSystemProcessNames();
-    std::shared_ptr<FFRTHandler> stopHandler;
-    {
-        std::unique_lock<samgr::shared_mutex> lock(userStateLock_);
-        userStoppingContexts_[userId] = stoppingContext;
-        auto& handler = stopTaskHandlers_[userId];
-        if (handler == nullptr) {
-            handler = std::make_shared<FFRTHandler>(USER_STOP_HANDLER_PREFIX + std::to_string(userId));
+    auto handler = GetOrCreateUserHandler(userId);
+    auto taskState = taskState_;
+    auto delayedTask = [this, taskState, userId]() {
+        {
+            std::lock_guard<std::mutex> lock(taskState->lock);
+            if (!taskState->alive) {
+                return;
+            }
+            ++taskState->activeTasks;
         }
-        stopHandler = handler;
-    }
-
-    manager->NotifyAllSAsToStop();
-    if (stoppingContext->processNames.empty()) {
-        CompleteUserStopping(userId, stoppingContext);
+        {
+            auto lifecycleLock = GetUserLifecycleLock(userId);
+            std::lock_guard<samgr::mutex> lock(*lifecycleLock);
+            RunDelayedStopLocked(userId);
+        }
+        {
+            std::lock_guard<std::mutex> lock(taskState->lock);
+            --taskState->activeTasks;
+            if (!taskState->alive && taskState->activeTasks == 0) {
+                taskState->condition.notify_all();
+            }
+        }
+    };
+    if (handler->PostTask(delayedTask, USER_STOP_DELAY_MS)) {
+        HILOGI("PostDelayedStop scheduled after %{public}d ms, userId:%{public}d",
+            static_cast<int32_t>(USER_STOP_DELAY_MS), userId);
         return;
     }
-    PostUserStopTimeoutTask(userId, stoppingContext, stopHandler);
+    // The caller already holds this user's lifecycle lock.
+    HILOGE("PostDelayedStop post task failed, fallback to sync stop, userId:%{public}d", userId);
+    RunDelayedStopLocked(userId);
 }
 
-void UserLifecycleManager::PostUserStopTimeoutTask(int32_t userId,
-    const std::shared_ptr<UserStopping>& stoppingContext, const std::shared_ptr<FFRTHandler>& stopHandler)
+void UserLifecycleManager::RunDelayedStopLocked(int32_t userId)
 {
-    HILOGD("HandleUserStopping userId:%{public}d, asynchronously waiting %{public}zu processes to exit",
+    std::shared_ptr<UserStopping> stoppingContext;
+    {
+        std::unique_lock<samgr::shared_mutex> lock(userStateLock_);
+        if (stopScheduledUsers_.erase(userId) == 0) {
+            HILOGW("RunDelayedStop no pending stop, skip, userId:%{public}d", userId);
+            return;
+        }
+        auto targetIt = targetStates_.find(userId);
+        bool wantActive = (targetIt != targetStates_.end() &&
+            targetIt->second == USER_STATE_ACTIVATING);
+        if (wantActive) {
+            HILOGI("RunDelayedStop cancelled by activate, userId:%{public}d", userId);
+            if (desiredForegroundUserId_.load() == userId) {
+                foregroundUserId_.store(userId);
+                HILOGI("RunDelayedStop apply pending switch, userId:%{public}d", userId);
+            }
+            return;
+        }
+        auto it = multiUserManagers_.find(userId);
+        if (it == multiUserManagers_.end()) {
+            HILOGW("RunDelayedStop manager not found for userId:%{public}d", userId);
+            targetStates_.erase(userId);
+            return;
+        }
+        stoppingContext = std::make_shared<UserStopping>();
+        stoppingContext->manager = it->second;
+        stoppingContext->processNames = it->second->GetSystemProcessNames();
+        multiUserManagers_.erase(it);
+        validUserIds_.erase(userId);
+        userStoppingContexts_[userId] = stoppingContext;
+        userStateMap_[userId] = USER_STATE_STOPPING;
+    }
+
+    HILOGI("RunDelayedStop execute stop, userId:%{public}d", userId);
+    StartUserStopping(userId, stoppingContext);
+}
+
+void UserLifecycleManager::StartUserStopping(
+    int32_t userId, const std::shared_ptr<UserStopping>& stoppingContext)
+{
+    if (stoppingContext == nullptr || stoppingContext->manager == nullptr) {
+        return;
+    }
+    stoppingContext->manager->NotifyAllSAsToStop();
+    if (stoppingContext->processNames.empty()) {
+        HILOGI("StartUserStopping no process to wait, finish immediately, userId:%{public}d", userId);
+        FinishStopLocked(userId, stoppingContext);
+        return;
+    }
+    PostStopTimeout(userId, stoppingContext);
+}
+
+void UserLifecycleManager::PostStopTimeout(
+    int32_t userId, const std::shared_ptr<UserStopping>& stoppingContext)
+{
+    HILOGI("StartUserStopping userId:%{public}d, asynchronously waiting %{public}zu processes to exit",
         userId, stoppingContext->processNames.size());
+    auto handler = GetOrCreateUserHandler(userId);
     auto taskState = taskState_;
     auto timeoutTask = [this, taskState, userId, stoppingContext]() {
         {
@@ -224,9 +328,11 @@ void UserLifecycleManager::PostUserStopTimeoutTask(int32_t userId,
             }
             ++taskState->activeTasks;
         }
-
-        CompleteUserStopping(userId, stoppingContext);
-
+        {
+            auto lifecycleLock = GetUserLifecycleLock(userId);
+            std::lock_guard<samgr::mutex> lock(*lifecycleLock);
+            FinishStopLocked(userId, stoppingContext);
+        }
         {
             std::lock_guard<std::mutex> lock(taskState->lock);
             --taskState->activeTasks;
@@ -235,20 +341,50 @@ void UserLifecycleManager::PostUserStopTimeoutTask(int32_t userId,
             }
         }
     };
-    if (!stopHandler->PostTask(timeoutTask, USER_STOP_TIMEOUT)) {
-        HILOGE("HandleUserStopping post timeout task failed, userId:%{public}d", userId);
-        CompleteUserStopping(userId, stoppingContext);
+    if (!handler->PostTask(timeoutTask, USER_STOP_TIMEOUT)) {
+        // The caller already holds this user's lifecycle lock.
+        HILOGE("StartUserStopping post timeout task failed, userId:%{public}d", userId);
+        FinishStopLocked(userId, stoppingContext);
     }
 }
 
-void UserLifecycleManager::CompleteUserStopping(
+void UserLifecycleManager::FinishStopLocked(
     int32_t userId, const std::shared_ptr<UserStopping>& stoppingContext)
 {
-    if (stoppingContext == nullptr || stoppingContext->manager == nullptr ||
-        stoppingContext->finalizing.exchange(true)) {
+    if (stoppingContext == nullptr || stoppingContext->manager == nullptr) {
+        HILOGW("FinishStop invalid context, userId:%{public}d", userId);
         return;
     }
+    {
+        // A stale timeout task must not finish a newer stopping context.
+        std::shared_lock<samgr::shared_mutex> lock(userStateLock_);
+        auto contextIt = userStoppingContexts_.find(userId);
+        if (contextIt == userStoppingContexts_.end() || contextIt->second != stoppingContext) {
+            HILOGW("FinishStop stale context, skip, userId:%{public}d", userId);
+            return;
+        }
+    }
+    if (stoppingContext->finalizing.exchange(true)) {
+        HILOGW("FinishStop already finalizing, skip, userId:%{public}d", userId);
+        return;
+    }
+    HILOGI("FinishStop begin, userId:%{public}d, processes:%{public}zu",
+        userId, stoppingContext->processNames.size());
 
+    StopUserProcesses(userId, stoppingContext);
+    stoppingContext->manager->StopEventCollection();
+    stoppingContext->manager->Destroy();
+
+    bool needReactivate = FinalizeStoppingLocked(userId, stoppingContext);
+    HILOGI("FinishStop userId:%{public}d done, reactivate:%{public}d", userId, needReactivate ? 1 : 0);
+    if (needReactivate) {
+        ReactivateUserLocked(userId);
+    }
+}
+
+void UserLifecycleManager::StopUserProcesses(
+    int32_t userId, const std::shared_ptr<UserStopping>& stoppingContext)
+{
     for (const auto& procName : stoppingContext->processNames) {
         std::string procNameStr = Str16ToStr8(procName);
         int32_t waitResult = ERR_INVALID_VALUE;
@@ -258,7 +394,7 @@ void UserLifecycleManager::CompleteUserStopping(
                 ServiceStatus::SERVICE_STOPPED, USER_STOP_STATUS_CHECK_TIMEOUT);
         }
         if (waitResult == ERR_OK) {
-            HILOGD("Process stopped, proc:%{public}s, userId:%{public}d", procNameStr.c_str(), userId);
+            HILOGI("Process stopped, proc:%{public}s, userId:%{public}d", procNameStr.c_str(), userId);
             continue;
         }
 
@@ -269,36 +405,65 @@ void UserLifecycleManager::CompleteUserStopping(
                 userId, nullptr, 0);
         }
         if (stopRet != ERR_OK) {
-            HILOGE("CompleteUserStopping status check failed, proc:%{public}s, userId:%{public}d, "
+            HILOGE("FinishStop status check failed, proc:%{public}s, userId:%{public}d, "
                 "waitResult:%{public}d, forceStopResult:%{public}d", procNameStr.c_str(), userId,
                 waitResult, stopRet);
         } else {
-            HILOGW("CompleteUserStopping force stopped proc:%{public}s, userId:%{public}d, "
+            HILOGW("FinishStop force stopped proc:%{public}s, userId:%{public}d, "
                 "waitResult:%{public}d, forceStopResult:%{public}d", procNameStr.c_str(), userId,
                 waitResult, stopRet);
         }
     }
-
-    stoppingContext->manager->StopEventCollection();
-    stoppingContext->manager->Destroy();
-
-    {
-        std::unique_lock<samgr::shared_mutex> lock(userStateLock_);
-        auto contextIt = userStoppingContexts_.find(userId);
-        if (contextIt != userStoppingContexts_.end() && contextIt->second == stoppingContext) {
-            userStoppingContexts_.erase(contextIt);
-            auto stateIt = userStateMap_.find(userId);
-            if (stateIt != userStateMap_.end() && stateIt->second == USER_STATE_STOPPING) {
-                userStateMap_.erase(stateIt);
-            }
-        }
-    }
-
-    HILOGI("CompleteUserStopping userId:%{public}d done", userId);
 }
 
-void UserLifecycleManager::CancelPendingStopTasks()
+bool UserLifecycleManager::FinalizeStoppingLocked(
+    int32_t userId, const std::shared_ptr<UserStopping>& stoppingContext)
 {
+    std::unique_lock<samgr::shared_mutex> lock(userStateLock_);
+    auto contextIt = userStoppingContexts_.find(userId);
+    if (contextIt != userStoppingContexts_.end() && contextIt->second == stoppingContext) {
+        userStoppingContexts_.erase(contextIt);
+    }
+    auto stateIt = userStateMap_.find(userId);
+    if (stateIt != userStateMap_.end() && stateIt->second == USER_STATE_STOPPING) {
+        userStateMap_.erase(stateIt);
+    }
+    auto targetIt = targetStates_.find(userId);
+    bool needReactivate = (targetIt != targetStates_.end() &&
+        targetIt->second == USER_STATE_ACTIVATING);
+    if (!needReactivate) {
+        targetStates_.erase(userId);
+        if (foregroundUserId_.load() == userId) {
+            foregroundUserId_.store(SAMGR_INVALID_USER_ID);
+            HILOGI("FinalizeStopping foreground userId:%{public}d logged out, fallback to INVALID",
+                userId);
+        }
+        if (desiredForegroundUserId_.load() == userId) {
+            desiredForegroundUserId_.store(SAMGR_INVALID_USER_ID);
+            HILOGI("FinalizeStopping clear desired foreground, userId:%{public}d", userId);
+        }
+    }
+    return needReactivate;
+}
+
+void UserLifecycleManager::ReactivateUserLocked(int32_t userId)
+{
+    // Reactivate in the same serialized step, no replay task and no race window.
+    int32_t ret = CreateUserManagerLocked(userId);
+    if (ret == ERR_OK) {
+        return;
+    }
+    HILOGE("FinishStop reactivate failed, userId:%{public}d, ret:%{public}d", userId, ret);
+    std::unique_lock<samgr::shared_mutex> lock(userStateLock_);
+    auto targetIt = targetStates_.find(userId);
+    if (targetIt != targetStates_.end() && targetIt->second == USER_STATE_ACTIVATING) {
+        targetStates_.erase(targetIt);
+    }
+}
+
+void UserLifecycleManager::CancelPendingTasks()
+{
+    HILOGI("CancelPendingTasks begin");
     {
         SamgrXCollie samgrXCollie("samgr--CancelPendingUserStopTasks");
         std::unique_lock<std::mutex> lock(taskState_->lock);
@@ -316,6 +481,8 @@ void UserLifecycleManager::CancelPendingStopTasks()
         }
         stopTaskHandlers_.clear();
         userStoppingContexts_.clear();
+        targetStates_.clear();
+        stopScheduledUsers_.clear();
     }
 
     for (const auto& stopHandler : stopHandlers) {
@@ -323,6 +490,7 @@ void UserLifecycleManager::CancelPendingStopTasks()
             stopHandler->CleanFfrt();
         }
     }
+    HILOGI("CancelPendingTasks done");
 }
 
 bool UserLifecycleManager::IsValidUser(int32_t userId) const
