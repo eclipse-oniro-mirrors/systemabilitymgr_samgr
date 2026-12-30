@@ -26,6 +26,23 @@ using namespace testing;
 using namespace testing::ext;
 
 namespace OHOS {
+namespace {
+void FlushPendingUserStop(UserLifecycleManager& manager, int32_t userId)
+{
+    auto lifecycleLock = manager.GetUserLifecycleLock(userId);
+    std::lock_guard<samgr::mutex> lock(*lifecycleLock);
+    manager.RunDelayedStopLocked(userId);
+}
+
+void FinishStopSync(UserLifecycleManager& manager, int32_t userId,
+    const std::shared_ptr<UserLifecycleManager::UserStopping>& context)
+{
+    auto lifecycleLock = manager.GetUserLifecycleLock(userId);
+    std::lock_guard<samgr::mutex> lock(*lifecycleLock);
+    manager.FinishStopLocked(userId, context);
+}
+}
+
 /**
  * @tc.name: UserLifecycleStateValidation001
  * @tc.desc: Verify lifecycle state validation before user profiles are initialized.
@@ -36,9 +53,13 @@ HWTEST_F(SystemAbilityMgrTest, UserLifecycleStateValidation001, TestSize.Level3)
     UserLifecycleManager lifecycleManager;
     constexpr int32_t testUserId = 100;
     EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, static_cast<SamgrUserState>(-1)), ERR_INVALID_VALUE);
+    // Activation without profiles fails and must not leave a lingering activate target.
     EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_ACTIVATING), ERR_INVALID_VALUE);
-    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_SWITCHING), ERR_INVALID_VALUE);
-    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_STOPPING), ERR_INVALID_VALUE);
+    EXPECT_EQ(lifecycleManager.targetStates_.count(testUserId), 0U);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_SWITCHING), ERR_OK);
+    // Stopping a user with no manager is a no-op and must not leave a lingering stop target.
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_STOPPING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.targetStates_.count(testUserId), 0U);
     EXPECT_FALSE(lifecycleManager.IsValidUser(testUserId));
 }
 
@@ -61,8 +82,8 @@ HWTEST_F(SystemAbilityMgrTest, UserLifecycleManagerLookup001, TestSize.Level3)
     EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_SWITCHING), ERR_OK);
     EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_SWITCHING), ERR_OK);
     lifecycleManager.userStateMap_[testUserId] = USER_STATE_STOPPING;
-    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_ACTIVATING), ERR_INVALID_OPERATION);
-    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_SWITCHING), ERR_INVALID_VALUE);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_ACTIVATING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_SWITCHING), ERR_OK);
 }
 
 /**
@@ -143,7 +164,7 @@ HWTEST_F(SystemAbilityMgrTest, UserLifecycleStoppingContext001, TestSize.Level3)
     EXPECT_EQ(lifecycleManager.GetStoppingMultiUserManager(testUserId), manager);
     lifecycleManager.userStoppingContexts_[testUserId] = nullptr;
     EXPECT_EQ(lifecycleManager.GetStoppingMultiUserManager(testUserId), nullptr);
-    lifecycleManager.CancelPendingStopTasks();
+    lifecycleManager.CancelPendingTasks();
     EXPECT_FALSE(lifecycleManager.IsUserStopping(testUserId));
 }
 
@@ -188,8 +209,9 @@ HWTEST_F(SystemAbilityMgrTest, UserLifecycleActivateStop001, TestSize.Level3)
     ASSERT_NE(lifecycleManager.GetMultiUserManager(testUserId), nullptr);
     EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_ACTIVATING), ERR_OK);
     EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_STOPPING), ERR_OK);
+    FlushPendingUserStop(lifecycleManager, testUserId);
     EXPECT_FALSE(lifecycleManager.IsUserStopping(testUserId));
-    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_STOPPING), ERR_INVALID_VALUE);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_STOPPING), ERR_OK);
 }
 
 /**
@@ -278,9 +300,11 @@ HWTEST_F(SystemAbilityMgrTest, UserLifecycleStopWithoutManager001, TestSize.Leve
     constexpr int32_t testUserId = 106;
     lifecycleManager.validUserIds_.insert(testUserId);
     ASSERT_TRUE(lifecycleManager.IsValidUser(testUserId));
-    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_STOPPING), ERR_INVALID_VALUE);
-    EXPECT_FALSE(lifecycleManager.IsValidUser(testUserId));
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_STOPPING), ERR_OK);
+    EXPECT_TRUE(lifecycleManager.IsValidUser(testUserId));
     EXPECT_EQ(lifecycleManager.userStateMap_.count(testUserId), 0U);
+    // A no-op stop on a user without a manager must not leave a lingering stop target.
+    EXPECT_EQ(lifecycleManager.targetStates_.count(testUserId), 0U);
 }
 
 /**
@@ -294,10 +318,10 @@ HWTEST_F(SystemAbilityMgrTest, UserLifecycleCompletionGuard001, TestSize.Level3)
     constexpr int32_t testUserId = 107;
     auto context = std::make_shared<UserLifecycleManager::UserStopping>();
     ASSERT_NE(context, nullptr);
-    lifecycleManager.CompleteUserStopping(testUserId, nullptr);
-    lifecycleManager.CompleteUserStopping(testUserId, context);
+    FinishStopSync(lifecycleManager, testUserId, nullptr);
+    FinishStopSync(lifecycleManager, testUserId, context);
     context->finalizing.store(true);
-    lifecycleManager.CompleteUserStopping(testUserId, context);
+    FinishStopSync(lifecycleManager, testUserId, context);
     EXPECT_FALSE(lifecycleManager.IsUserStopping(testUserId));
 }
 
@@ -421,8 +445,9 @@ HWTEST_F(SystemAbilityMgrTest, UserLifecycleStopAlreadyStopped001, TestSize.Leve
     EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_ACTIVATING), ERR_OK);
     EXPECT_NE(lifecycleManager.GetMultiUserManager(testUserId), nullptr);
     EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_STOPPING), ERR_OK);
+    FlushPendingUserStop(lifecycleManager, testUserId);
     EXPECT_FALSE(lifecycleManager.IsValidUser(testUserId));
-    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_STOPPING), ERR_INVALID_VALUE);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_STOPPING), ERR_OK);
     EXPECT_FALSE(lifecycleManager.IsUserStopping(testUserId));
 }
 
@@ -486,6 +511,7 @@ HWTEST_F(SystemAbilityMgrTest, UserLifecycleValidUserIdsAfterMultiActivate001, T
     EXPECT_TRUE(validIds.count(userId2) > 0);
     EXPECT_TRUE(validIds.count(userId3) > 0);
     EXPECT_EQ(lifecycleManager.OnUserStateChanged(userId2, USER_STATE_STOPPING), ERR_OK);
+    FlushPendingUserStop(lifecycleManager, userId2);
     validIds = lifecycleManager.GetValidUserIds();
     EXPECT_EQ(validIds.size(), 2U);
     EXPECT_TRUE(validIds.count(userId2) == 0);
@@ -510,7 +536,240 @@ HWTEST_F(SystemAbilityMgrTest, UserLifecycleStopWhileStopping001, TestSize.Level
     lifecycleManager.validUserIds_.insert(testUserId);
     EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_STOPPING), ERR_OK);
     EXPECT_TRUE(lifecycleManager.IsUserStopping(testUserId));
-    lifecycleManager.CancelPendingStopTasks();
+    lifecycleManager.CancelPendingTasks();
+}
+
+/**
+ * @tc.name: UserLifecycleStopDeferActivateRestoresForeground001
+ * @tc.desc: Verify activation during stop is replayed and the latest switch restores foreground.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SystemAbilityMgrTest, UserLifecycleStopDeferActivateRestoresForeground001, TestSize.Level3)
+{
+    UserLifecycleManager lifecycleManager;
+    std::list<SaProfile> profiles;
+    lifecycleManager.SetSaProfiles(&profiles);
+    constexpr int32_t testUserId = 210;
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_ACTIVATING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_STOPPING), ERR_OK);
+
+    // Simulate the delayed stop expiring: the manager is detached and the user stays in stopping.
+    std::shared_ptr<UserLifecycleManager::UserStopping> context;
+    {
+        std::unique_lock<samgr::shared_mutex> lock(lifecycleManager.userStateLock_);
+        auto it = lifecycleManager.multiUserManagers_.find(testUserId);
+        ASSERT_TRUE(it != lifecycleManager.multiUserManagers_.end());
+        context = std::make_shared<UserLifecycleManager::UserStopping>();
+        context->manager = it->second;
+        lifecycleManager.multiUserManagers_.erase(it);
+        lifecycleManager.validUserIds_.erase(testUserId);
+        lifecycleManager.userStoppingContexts_[testUserId] = context;
+        lifecycleManager.userStateMap_[testUserId] = USER_STATE_STOPPING;
+        lifecycleManager.stopScheduledUsers_.erase(testUserId);
+    }
+    EXPECT_EQ(lifecycleManager.GetMultiUserManager(testUserId), nullptr);
+    EXPECT_TRUE(lifecycleManager.IsUserStopping(testUserId));
+
+    // Activating during stopping only records the target, it is not dropped.
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_ACTIVATING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.targetStates_[testUserId], USER_STATE_ACTIVATING);
+    // A later switch keeps the foreground target instead of being rejected.
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_SWITCHING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.desiredForegroundUserId_.load(), testUserId);
+    EXPECT_EQ(lifecycleManager.GetForegroundUserId(), SAMGR_INVALID_USER_ID);
+
+    FinishStopSync(lifecycleManager, testUserId, context);
+    EXPECT_TRUE(lifecycleManager.IsValidUser(testUserId));
+    EXPECT_NE(lifecycleManager.GetMultiUserManager(testUserId), nullptr);
+    EXPECT_EQ(lifecycleManager.GetForegroundUserId(), testUserId);
+}
+
+/**
+ * @tc.name: UserLifecyclePostDelayedStopFallback001
+ * @tc.desc: Verify the synchronous fallback runs the delayed stop when posting the task fails.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SystemAbilityMgrTest, UserLifecyclePostDelayedStopFallback001, TestSize.Level3)
+{
+    UserLifecycleManager lifecycleManager;
+    std::list<SaProfile> profiles;
+    lifecycleManager.SetSaProfiles(&profiles);
+    constexpr int32_t testUserId = 211;
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_ACTIVATING), ERR_OK);
+
+    // Force PostTask to fail so the fallback branch runs synchronously.
+    auto brokenHandler = std::make_shared<FFRTHandler>("BrokenUserStopHandler_211");
+    brokenHandler->CleanFfrt();
+    lifecycleManager.stopTaskHandlers_[testUserId] = brokenHandler;
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_STOPPING), ERR_OK);
+    EXPECT_FALSE(lifecycleManager.IsValidUser(testUserId));
+    EXPECT_FALSE(lifecycleManager.IsUserStopping(testUserId));
+}
+
+/**
+ * @tc.name: UserLifecycleReactivateFailureClearsTarget001
+ * @tc.desc: Verify a failed reactivation clears the recorded activate target.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SystemAbilityMgrTest, UserLifecycleReactivateFailureClearsTarget001, TestSize.Level3)
+{
+    UserLifecycleManager lifecycleManager;
+    std::list<SaProfile> profiles;
+    lifecycleManager.SetSaProfiles(&profiles);
+    constexpr int32_t testUserId = 212;
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_ACTIVATING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_STOPPING), ERR_OK);
+
+    std::shared_ptr<UserLifecycleManager::UserStopping> context;
+    {
+        std::unique_lock<samgr::shared_mutex> lock(lifecycleManager.userStateLock_);
+        auto it = lifecycleManager.multiUserManagers_.find(testUserId);
+        ASSERT_TRUE(it != lifecycleManager.multiUserManagers_.end());
+        context = std::make_shared<UserLifecycleManager::UserStopping>();
+        context->manager = it->second;
+        lifecycleManager.multiUserManagers_.erase(it);
+        lifecycleManager.validUserIds_.erase(testUserId);
+        lifecycleManager.userStoppingContexts_[testUserId] = context;
+        lifecycleManager.userStateMap_[testUserId] = USER_STATE_STOPPING;
+        lifecycleManager.stopScheduledUsers_.erase(testUserId);
+    }
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_ACTIVATING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.targetStates_[testUserId], USER_STATE_ACTIVATING);
+
+    lifecycleManager.SetSaProfiles(nullptr);
+    FinishStopSync(lifecycleManager, testUserId, context);
+    EXPECT_TRUE(lifecycleManager.targetStates_.count(testUserId) == 0);
+    EXPECT_FALSE(lifecycleManager.IsValidUser(testUserId));
+}
+
+/**
+ * @tc.name: UserLifecycleStopClearsDeadDesiredForeground001
+ * @tc.desc: Verify a desired foreground pointing to a user that finished stopping
+ *           for good is cleared only when that user itself completes stopping, and
+ *           that a third user's stop does not clear another user's pending desired.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SystemAbilityMgrTest, UserLifecycleStopClearsDeadDesiredForeground001, TestSize.Level3)
+{
+    UserLifecycleManager lifecycleManager;
+    std::list<SaProfile> profiles;
+    lifecycleManager.SetSaProfiles(&profiles);
+    constexpr int32_t activeUser = 213;
+    constexpr int32_t idleUser = 214;
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(activeUser, USER_STATE_ACTIVATING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(activeUser, USER_STATE_SWITCHING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.GetForegroundUserId(), activeUser);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(idleUser, USER_STATE_SWITCHING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.desiredForegroundUserId_.load(), idleUser);
+
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(activeUser, USER_STATE_STOPPING), ERR_OK);
+    FlushPendingUserStop(lifecycleManager, activeUser);
+    EXPECT_FALSE(lifecycleManager.IsValidUser(activeUser));
+    EXPECT_EQ(lifecycleManager.GetForegroundUserId(), SAMGR_INVALID_USER_ID);
+    EXPECT_EQ(lifecycleManager.desiredForegroundUserId_.load(), idleUser);
+
+    // When idleUser itself finishes stopping for good, its stale desired is dropped.
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(idleUser, USER_STATE_ACTIVATING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(idleUser, USER_STATE_STOPPING), ERR_OK);
+    FlushPendingUserStop(lifecycleManager, idleUser);
+    EXPECT_FALSE(lifecycleManager.IsValidUser(idleUser));
+    EXPECT_EQ(lifecycleManager.desiredForegroundUserId_.load(), SAMGR_INVALID_USER_ID);
+}
+
+/**
+ * @tc.name: UserLifecycleCreateDuplicateManagerSkipped001
+ * @tc.desc: Verify creating a manager for an already active user destroys the duplicate.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SystemAbilityMgrTest, UserLifecycleCreateDuplicateManagerSkipped001, TestSize.Level3)
+{
+    UserLifecycleManager lifecycleManager;
+    std::list<SaProfile> profiles;
+    lifecycleManager.SetSaProfiles(&profiles);
+    constexpr int32_t testUserId = 220;
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_ACTIVATING), ERR_OK);
+    auto existedManager = lifecycleManager.GetMultiUserManager(testUserId);
+    ASSERT_NE(existedManager, nullptr);
+    EXPECT_EQ(lifecycleManager.CreateUserManagerLocked(testUserId), ERR_OK);
+    EXPECT_EQ(lifecycleManager.GetMultiUserManager(testUserId), existedManager);
+}
+
+/**
+ * @tc.name: UserLifecycleSwitchWhileStoppingState001
+ * @tc.desc: Verify a switch arriving while the state map is stopping only records the foreground target.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SystemAbilityMgrTest, UserLifecycleSwitchWhileStoppingState001, TestSize.Level3)
+{
+    UserLifecycleManager lifecycleManager;
+    std::list<SaProfile> profiles;
+    lifecycleManager.SetSaProfiles(&profiles);
+    constexpr int32_t testUserId = 221;
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_ACTIVATING), ERR_OK);
+    {
+        std::unique_lock<samgr::shared_mutex> lock(lifecycleManager.userStateLock_);
+        lifecycleManager.userStateMap_[testUserId] = USER_STATE_STOPPING;
+    }
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(testUserId, USER_STATE_SWITCHING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.desiredForegroundUserId_.load(), testUserId);
+    EXPECT_EQ(lifecycleManager.GetForegroundUserId(), SAMGR_INVALID_USER_ID);
+}
+
+/**
+ * @tc.name: UserLifecycleRunDelayedStopWithoutState001
+ * @tc.desc: Verify the delayed stop skips users without pending schedule or manager.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SystemAbilityMgrTest, UserLifecycleRunDelayedStopWithoutState001, TestSize.Level3)
+{
+    UserLifecycleManager lifecycleManager;
+    std::list<SaProfile> profiles;
+    lifecycleManager.SetSaProfiles(&profiles);
+    constexpr int32_t noPendingUser = 222;
+    constexpr int32_t noManagerUser = 223;
+    FlushPendingUserStop(lifecycleManager, noPendingUser);
+    EXPECT_EQ(lifecycleManager.GetMultiUserManager(noPendingUser), nullptr);
+    {
+        std::unique_lock<samgr::shared_mutex> lock(lifecycleManager.userStateLock_);
+        lifecycleManager.stopScheduledUsers_.insert(noManagerUser);
+        lifecycleManager.targetStates_[noManagerUser] = USER_STATE_STOPPING;
+    }
+    FlushPendingUserStop(lifecycleManager, noManagerUser);
+    EXPECT_TRUE(lifecycleManager.targetStates_.count(noManagerUser) == 0);
+}
+
+/**
+ * @tc.name: UserLifecycleSwitchWhileStopPending001
+ * @tc.desc: Verify a switch for a user with a pending stop records the target and applies it on cancel.
+ * @tc.type: FUNC
+ */
+HWTEST_F(SystemAbilityMgrTest, UserLifecycleSwitchWhileStopPending001, TestSize.Level3)
+{
+    UserLifecycleManager lifecycleManager;
+    std::list<SaProfile> profiles;
+    lifecycleManager.SetSaProfiles(&profiles);
+    constexpr int32_t userA = 224;
+    constexpr int32_t userB = 225;
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(userA, USER_STATE_ACTIVATING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(userB, USER_STATE_ACTIVATING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(userB, USER_STATE_SWITCHING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.GetForegroundUserId(), userB);
+
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(userA, USER_STATE_STOPPING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(userA, USER_STATE_SWITCHING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.desiredForegroundUserId_.load(), userA);
+    EXPECT_EQ(lifecycleManager.GetForegroundUserId(), userB);
+
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(userA, USER_STATE_ACTIVATING), ERR_OK);
+    FlushPendingUserStop(lifecycleManager, userA);
+    EXPECT_TRUE(lifecycleManager.IsValidUser(userA));
+    EXPECT_EQ(lifecycleManager.GetForegroundUserId(), userA);
+
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(userA, USER_STATE_STOPPING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(userA, USER_STATE_ACTIVATING), ERR_OK);
+    EXPECT_EQ(lifecycleManager.OnUserStateChanged(userB, USER_STATE_SWITCHING), ERR_OK);
+    FlushPendingUserStop(lifecycleManager, userA);
+    EXPECT_EQ(lifecycleManager.GetForegroundUserId(), userB);
 }
 
 } // namespace OHOS

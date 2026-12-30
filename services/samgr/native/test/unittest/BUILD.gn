@@ -297,6 +297,7 @@ ohos_unittest("SystemAbilityMgrCollectTest") {
       "${samgr_services_dir}/test/unittest/src/common_event_collect_test.cpp",
       "${samgr_services_dir}/test/unittest/src/device_status_collect_manager_test.cpp",
     ]
+    defines += [ "protected=public" ]
     external_deps += [
       "ability_base:want",
       "bounds_checking_function:libsec_shared",
