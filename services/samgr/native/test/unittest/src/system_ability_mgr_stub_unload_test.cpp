@@ -536,8 +536,8 @@ HWTEST_F(SystemAbilityMgrStubUnLoadTest, UnloadProcessInner001, TestSize.Level3)
     MessageParcel reply;
     int32_t result = saMgr->UnloadProcessInner(data, reply);
     EXPECT_EQ(result, ERR_OK);
-    string deviceId = "memmgrservice";
-    data.WriteString(deviceId);
+    std::vector<std::u16string> processList = {Str8ToStr16("memmgrservice")};
+    EXPECT_TRUE(data.WriteString16Vector(processList));
     result = saMgr->UnloadProcessInner(data, reply);
     EXPECT_EQ(result, ERR_OK);
     DTEST_LOG << "UnloadProcessInner001 end" << std::endl;
